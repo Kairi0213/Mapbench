@@ -218,19 +218,20 @@ function createWindow(key,label,width,height) {
   win.hexNumbers=isHex;
   win.viewButtons=new Map();
   const redraw=()=>isHex ? win.render() : drawMap(win,state.maps[win.mapIndex],typeof key !== "number");
-  for (const view of [win.view,"2D","3D"]) {
+  const views=isHex ? ["Dump","Grid","2D","3D"] : ["Table","2D","3D"];
+  for (const view of views) {
     const control=button(view,view+" view",()=>{
       if (win.view===view) return;
       win.view=view;
       const [x,y,w,h]=windowBounds(win);
-      if (view==="3D" && h<325) bounds(win,x,y,w,325);
+      if ((view==="2D" || view==="3D") && h<325) bounds(win,x,y,w,325);
       redraw();
     });
     win.viewButtons.set(view,control);
     tools.append(control);
   }
   win.format=element("select","grid-format");
-  win.format.setAttribute("aria-label","2D number format");
+  win.format.setAttribute("aria-label","Number format");
   for (const [name,label] of [["decimal","Dec"],["hex","Hex"]]) {
     const choice=element("option",null,label);
     choice.value=name;
@@ -265,7 +266,7 @@ function refreshView(win) {
   win.plotObserver?.disconnect();
   win.plotObserver=null;
   win.plotRedraw=null;
-  win.format.hidden=win.view!=="2D";
+  win.format.hidden=win.view==="3D" || win.view==="Dump";
   for (const [view,control] of win.viewButtons) control.setAttribute("aria-pressed",view===win.view);
 }
 function updateWindows() {
@@ -323,7 +324,7 @@ function drawMap(win,map,reference=false) {
   const base = address(map.address) - state.base;
   const codec = storage(map.data);
   const precision = map.value?.precision;
-  const hexGrid=win.view==="2D" && win.hexNumbers;
+  const hexGrid=win.view==="Table" && win.hexNumbers;
   const layoutOK = Number.isSafeInteger(rows) && Number.isSafeInteger(cols) &&
     rows > 0 && cols > 0 && rows*cols <= 50000 && cols <= 1024;
   const valid = layoutOK && rom && codec && Number.isSafeInteger(base) &&
@@ -332,11 +333,25 @@ function drawMap(win,map,reference=false) {
     : !layoutOK || !codec ? "Unsupported map layout or cell encoding"
     : !valid ? "Outside loaded range 0x"+hex(state.base)+"–0x"+hex(state.base+rom.length-1)
         +" · Check Binary Base for a partial read"
-    : hexGrid ? "Raw hexadecimal cells" : reference ? "Read-only comparison"
-    : win.view==="3D" ? "" : "Double-click a cell to edit · Return to apply";
+    : win.view==="2D" ? "Address trace" : hexGrid ? "Raw hexadecimal cells"
+    : reference ? "Read-only comparison" : win.view==="3D" ? "" : "Double-click a cell to edit · Return to apply";
   win.meta.textContent = [map.address,cols+" × "+rows,map.value?.units,note].filter(Boolean).join("  ·  ");
   if (!layoutOK || !codec) {
     win.content.replaceChildren(element("p","list-note","This map uses an unsupported layout or cell encoding."));
+    return;
+  }
+  if (win.view==="2D") {
+    if (!valid) {
+      win.content.replaceChildren(element("p","list-note",note));
+      return;
+    }
+    const digits=codec.width*2;
+    const values=Float64Array.from({length:rows*cols},(_,index)=>{
+      const offset=base+index*codec.width;
+      return win.hexNumbers ? readBits(rom,offset,codec) : scaled(readRaw(rom,offset,codec),map.value?.conversion);
+    });
+    const display=win.hexNumbers ? value=>"0x"+hex(Math.round(value),digits) : value=>format(value,precision);
+    renderAddressTrace(win,{values,start:address(map.address),stride:codec.width,display});
     return;
   }
   const axes=mapAxes(map);
@@ -364,7 +379,7 @@ function drawMap(win,map,reference=false) {
     renderMapPlot(win,map,values,xs,ys,low,high);
     return;
   }
-  const table = element("table",win.view==="2D" ? "value-grid" : null);
+  const table = element("table");
   const head = table.createTHead().insertRow();
   const referenceX=otherRom ? axisPoints(axes.x,cols,otherRom,state.base) : [];
   const referenceY=otherRom ? axisPoints(axes.y,rows,otherRom,state.base) : [];
@@ -477,10 +492,29 @@ function showHex() {
   const pre=element("pre","hex-content");
   const page=element("div","hex-page");
   win.content.classList.add("hex-workspace");
-  const previous=button("‹","Previous 256 bytes",()=>jump(-256));
-  const next=button("›","Next 256 bytes",()=>jump(256));
+  const word=element("select","trace-control");
+  const widths=[["8","8-bit"],["16le","16-bit LE"],["16be","16-bit BE"],["32le","32-bit LE"],["32be","32-bit BE"]];
+  for (const [value,label] of widths) {
+    const option=element("option",null,label);
+    option.value=value;
+    word.append(option);
+  }
+  word.value="16le";
+  word.setAttribute("aria-label","Trace word width and byte order");
+  const length=element("select","trace-control");
+  for (const size of [256,512,1024,4096]) {
+    const option=element("option",null,size+" bytes");
+    option.value=size;
+    length.append(option);
+  }
+  length.value="1024";
+  length.setAttribute("aria-label","Trace page size");
+  word.onchange=length.onchange=()=>win.render();
+  const pageLength=()=>win.view==="2D" ? Number(length.value) : 256;
+  const previous=button("‹","Previous page",()=>jump(-pageLength()));
+  const next=button("›","Next page",()=>jump(pageLength()));
   previous.type=next.type="button";
-  form.append(label,input,go,previous,next);
+  form.append(label,input,go,previous,next,word,length);
   win.content.append(form,page);
   let start=0;
   function jump(delta) {
@@ -499,12 +533,36 @@ function showHex() {
     refreshView(win);
     start=Math.min(start,state.rom.length-1);
     input.value=hex(start);
-    const bytes=state.rom.subarray(start,start+256);
+    const trace=win.view==="2D";
+    word.hidden=length.hidden=!trace;
+    const bytes=state.rom.subarray(start,start+pageLength());
     const digits=win.view==="3D" || win.hexNumbers ? 2 : 0;
-    win.meta.replaceChildren(element("span","map-meta",state.bin+"  ·  "+state.rom.length.toLocaleString()+" bytes  ·  0x"+
-      hex(start)+"–0x"+hex(start+bytes.length-1)),heatLegend(0,255,0,win.view==="Dump" ? 2 : digits));
+    const info=element("span","map-meta",state.bin+"  ·  "+state.rom.length.toLocaleString()+" bytes  ·  0x"+
+      hex(start)+"–0x"+hex(start+bytes.length-1));
+    win.meta.replaceChildren(info);
+    if (!trace) win.meta.append(heatLegend(0,255,0,win.view==="Dump" ? 2 : digits));
     previous.disabled=start===0;
-    next.disabled=start+256>=state.rom.length;
+    next.disabled=start+bytes.length>=state.rom.length;
+    if (trace) {
+      const bits=Number.parseInt(word.value,10);
+      const codec=storage({bits,endian:word.value.endsWith("be") ? "big" : "little"});
+      const stride=codec.width;
+      const values=Array.from({length:Math.floor(bytes.length/stride)},(_,index)=>readRaw(bytes,index*stride,codec));
+      const regions=[];
+      for (const map of state.maps) {
+        if (!map) continue;
+        const width=storage(map.data)?.width;
+        const offset=address(map.address)-state.base;
+        const end=offset+map.rows*map.cols*width;
+        if (Number.isSafeInteger(offset) && Number.isSafeInteger(end) && end>offset &&
+            end>start && offset<start+bytes.length) {
+          regions.push({start:offset,end,name:title(map)});
+        }
+      }
+      const display=win.hexNumbers ? value=>"0x"+hex(Math.round(value),stride*2) : value=>format(value);
+      renderAddressTrace(win,{values,start,stride,display,regions,container:page,axisName:"File offset"});
+      return;
+    }
     if (win.view==="3D") {
       const cols=Math.min(16,bytes.length), rows=Math.ceil(bytes.length/cols);
       const values=Float64Array.from({length:cols*rows},(_,index)=>bytes[index] ?? NaN);
@@ -514,9 +572,9 @@ function showHex() {
         value:{units:"Byte"}},values,columns,lines,0,255,page);
       return;
     }
-    if (win.view==="2D") {
+    if (win.view==="Grid") {
       const table=element("table","value-grid hex-grid");
-      table.setAttribute("aria-label","2D binary byte grid");
+      table.setAttribute("aria-label","Binary byte grid");
       const head=table.createTHead().insertRow();
       head.append(element("th",null,"Offset"));
       for (let col=0; col<16; col++) head.append(element("th",null,"+"+hex(col,1)));

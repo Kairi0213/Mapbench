@@ -133,3 +133,148 @@ function renderMapPlot(win,map,values,xs,ys,low,high,container=win.content) {
   }
   draw();
 }
+
+function renderAddressTrace(win,{values,start,stride,display,regions=[],container=win.content,axisName="Address"}) {
+  const trace=element("div","address-trace");
+  const canvas=element("canvas","address-plot");
+  canvas.setAttribute("aria-label",axisName+" value trace");
+  canvas.tabIndex=0;
+  const readout=element("output","trace-readout");
+  trace.append(canvas,readout);
+  container.replaceChildren(trace);
+
+  let low=Infinity, high=-Infinity;
+  for (const value of values) {
+    if (!Number.isFinite(value)) continue;
+    low=Math.min(low,value);
+    high=Math.max(high,value);
+  }
+  if (!Number.isFinite(low)) {
+    container.replaceChildren(element("p","list-note","No complete values to display at this offset."));
+    return;
+  }
+
+  let selection=null, geometry=null;
+  const count=values.length, stop=start+stride*count;
+  function draw() {
+    const width=canvas.clientWidth, height=canvas.clientHeight;
+    if (width<100 || height<65) return;
+    const ratio=window.devicePixelRatio || 1;
+    canvas.width=Math.round(width*ratio);
+    canvas.height=Math.round(height*ratio);
+    const ctx=canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.scale(ratio,ratio);
+    ctx.font="11px ui-monospace, monospace";
+
+    const style=getComputedStyle(canvas);
+    const grid=style.getPropertyValue("--line").trim();
+    const muted=style.getPropertyValue("--muted").trim();
+    const ink=style.getPropertyValue("--ink").trim();
+    const accent=style.getPropertyValue("--trace").trim();
+    const shade=style.getPropertyValue("--trace-region").trim();
+    const labels=Array.from({length:5},(_,i)=>low*(1-i/4)+high*(i/4));
+    const gutter=Math.min(width*0.42,Math.max(55,...labels.map(value=>ctx.measureText(display(value)).width+12)));
+    const left=12, right=width-gutter, top=10, bottom=height-28;
+    const x=index=>left+(count===1 ? 0.5 : index/(count-1))*(right-left);
+    const y=value=>bottom-normalHeight(value,low,high)*(bottom-top);
+    geometry={left,right};
+
+    ctx.fillStyle=shade;
+    for (const region of regions) {
+      if (region.end<=start || region.start>=stop) continue;
+      const first=Math.min(count-1,Math.max(0,(region.start-start)/stride));
+      const last=Math.min(count-1,(region.end-start)/stride);
+      const from=count===1 ? left : x(first);
+      const to=count===1 ? right : x(last);
+      ctx.fillRect(from,top,Math.max(1,to-from),bottom-top);
+    }
+
+    ctx.strokeStyle=grid;
+    ctx.fillStyle=muted;
+    ctx.textBaseline="middle";
+    ctx.textAlign="left";
+    for (const value of low===high ? [low] : labels) {
+      const position=y(value);
+      ctx.beginPath();
+      ctx.moveTo(left,position);
+      ctx.lineTo(right,position);
+      ctx.stroke();
+      ctx.fillText(display(value),right+6,position);
+    }
+    const ticks=plotIndices(count,Math.max(2,Math.floor((right-left)/79)));
+    for (const [i,index] of ticks.entries()) {
+      const position=x(index);
+      ctx.beginPath();
+      ctx.moveTo(position,top);
+      ctx.lineTo(position,bottom);
+      ctx.stroke();
+      ctx.textAlign=i===ticks.length-1 ? "right" : i===0 ? "left" : "center";
+      ctx.fillText("0x"+hex(start+index*stride),position,bottom+13);
+    }
+
+    ctx.strokeStyle=accent;
+    ctx.lineWidth=1.2;
+    ctx.beginPath();
+    let connected=false;
+    for (let i=0;i<count;i++) {
+      const value=values[i];
+      if (!Number.isFinite(value)) {connected=false;continue;}
+      if (connected) ctx.lineTo(x(i),y(value));
+      else ctx.moveTo(x(i),y(value));
+      connected=true;
+    }
+    ctx.stroke();
+    if (count===1) {
+      ctx.fillStyle=accent;
+      ctx.fillRect(x(0)-2,y(values[0])-2,4,4);
+    }
+
+    if (selection!==null) {
+      const position=x(selection), value=values[selection];
+      ctx.strokeStyle=ink;
+      ctx.lineWidth=1;
+      ctx.beginPath();
+      ctx.moveTo(position,top);
+      ctx.lineTo(position,bottom);
+      ctx.stroke();
+      if (Number.isFinite(value)) {
+        ctx.fillStyle=accent;
+        ctx.fillRect(position-2,y(value)-2,4,4);
+      }
+    }
+  }
+  function select(index) {
+    const selected=Math.min(count-1,Math.max(0,index));
+    if (selection===selected) return;
+    selection=selected;
+    const offset=start+selection*stride;
+    const region=regions.find(entry=>offset>=entry.start && offset<entry.end);
+    const value=values[selection];
+    readout.textContent=axisName+" 0x"+hex(offset)+" · "+(Number.isFinite(value) ? display(value) : "—")+
+      (region ? " · "+region.name : "");
+    draw();
+  }
+  readout.textContent=axisName+" 0x"+hex(start)+"–0x"+hex(stop-1);
+  canvas.onpointermove=event=>{
+    if (!geometry) return;
+    const local=event.clientX-canvas.getBoundingClientRect().left;
+    select(Math.round((local-geometry.left)/(geometry.right-geometry.left)*(count-1)));
+  };
+  canvas.onpointerleave=()=>{
+    selection=null;
+    readout.textContent=axisName+" 0x"+hex(start)+"–0x"+hex(stop-1);
+    draw();
+  };
+  canvas.onkeydown=event=>{
+    if (event.key!=="ArrowLeft" && event.key!=="ArrowRight") return;
+    event.preventDefault();
+    select(selection===null ? 0 : selection+(event.key==="ArrowLeft" ? -1 : 1));
+  };
+  win.plotRedraw=draw;
+  if (typeof ResizeObserver!=="undefined") {
+    win.plotObserver=new ResizeObserver(draw);
+    win.plotObserver.observe(canvas);
+  }
+  draw();
+}
