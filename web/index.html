@@ -4,10 +4,28 @@
 <link rel="stylesheet" href="style.css">
 <header>
   <div class="brand"><span>▦</span> Mapbench</div>
-  <button id="bin">Open Binary</button><button class="primary" id="kp">Import Maps…</button>
-  <span class="divider"></span><button id="demo">Demo</button><button id="tile">Tile Windows</button>
-  <button id="hex">Hex View</button><button id="undo">Undo</button>
-  <button id="export">Export Binary…</button>
+  <button class="toolbar-icon" id="bin" title="Open Binary" aria-label="Open Binary">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10V7H11L9 5H3v14h15l4-9H7l-4 9"/></svg>
+  </button>
+  <button class="toolbar-icon primary" id="kp" title="Import Maps…" aria-label="Import Maps">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11m-4-4 4 4 4-4M4 14v6h16v-6"/></svg>
+  </button>
+  <span class="divider" aria-hidden="true"></span>
+  <button class="toolbar-icon" id="demo" title="Demo" aria-label="Demo">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5 12 7-12 7z"/></svg>
+  </button>
+  <button class="toolbar-icon" id="tile" title="Tile Windows" aria-label="Tile Windows">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h8v14H3zm10 0h8v14h-8zM3 9h8m2 0h8"/></svg>
+  </button>
+  <button class="toolbar-icon" id="hex" title="Hex View" aria-label="Hex View">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zm4 5h3m3 0h2m-8 6h2m3 0h3"/></svg>
+  </button>
+  <button class="toolbar-icon" id="undo" title="Undo" aria-label="Undo">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6-5 5 5 5m-5-5h10a5 5 0 0 1 0 10"/></svg>
+  </button>
+  <button class="toolbar-icon" id="export" title="Export Binary…" aria-label="Export Binary">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4m-4 4 4-4 4 4M4 14v6h16v-6"/></svg>
+  </button>
 </header>
 <main>
   <aside>
