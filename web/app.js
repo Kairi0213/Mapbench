@@ -2,6 +2,7 @@
 const $ = id => document.getElementById(id);
 const desk = $("desk");
 const windows = new Map();
+const collapsedFolders = new Set();
 const state = {maps:[], categories:new Map(), rom:null, original:null, history:[], pack:"", bin:"", demo:false, base:0,
   comparison:null, differences:[]};
 let sequence = 0;
@@ -41,8 +42,8 @@ function heatColor(value, low, high) {
 }
 function heatLegend(low, high, precision) {
   const legend=element("span","heat-legend");
-  legend.append(element("span",null,format(low,precision)),
-    element("span","heat-scale"),element("span",null,format(high,precision)));
+  legend.append(element("span",null,"Min "+format(low,precision)),
+    element("span","heat-scale"),element("span",null,"Max "+format(high,precision)));
   legend.title="Heatmap range";
   return legend;
 }
@@ -53,6 +54,7 @@ function refreshComparison() {
 function refresh() {
   const query = $("search").value.trim().toLowerCase();
   const list = document.createDocumentFragment();
+  const folders = new Map();
   let matches = 0;
   for (const [i,map] of state.maps.entries()) {
     if (state.comparison && state.differences[i] !== true) continue;
@@ -60,12 +62,32 @@ function refresh() {
     if (!([title(map),map.id,map.address,category].join(" ").toLowerCase().includes(query))) continue;
     matches++;
     if (matches > 600) continue;
-    const item = button("",title(map),() => showMap(i));
+    const item = button("",[title(map),map.address,map.cols+" × "+map.rows].join(" · "),() => showMap(i));
     item.className = "map";
     item.setAttribute("aria-pressed",windows.has(i));
-    item.append(element("strong",null,title(map)),
-      element("small",null,[map.address,map.cols+" × "+map.rows,category || map.id].filter(Boolean).join(" · ")));
-    list.append(item);
+    const icon=element("span","map-icon",map.rows === 1 && map.cols === 1 ? "◇" : "▦");
+    icon.setAttribute("aria-hidden","true");
+    item.append(icon,element("span","map-name",title(map)),element("small",null,map.cols+"×"+map.rows));
+    const folderName=category || "Uncategorized";
+    const items=folders.get(folderName) || [];
+    items.push(item);
+    folders.set(folderName,items);
+  }
+  for (const [name,items] of folders) {
+    const folder=element("details","map-folder");
+    folder.open=Boolean(query) || !collapsedFolders.has(name);
+    const heading=element("summary");
+    heading.append(element("span","folder-name",name),element("small",null,String(items.length)));
+    heading.onclick=event=>{
+      event.preventDefault();
+      folder.open=!folder.open;
+      if (!query) {
+        if (folder.open) collapsedFolders.delete(name);
+        else collapsedFolders.add(name);
+      }
+    };
+    folder.append(heading,...items);
+    list.append(folder);
   }
   if (!matches || matches > 600) list.append(element("p","list-note",
     matches ? "Showing the first 600 matches. Search to narrow the list." :
@@ -215,8 +237,7 @@ function drawMap(win,map,reference=false) {
   const base = address(map.address) - state.base;
   const codec = storage(map.data);
   const precision = map.value?.precision;
-  const layoutOK = (!map.inverse || rows === 1 || cols === 1) &&
-    Number.isSafeInteger(rows) && Number.isSafeInteger(cols) &&
+  const layoutOK = Number.isSafeInteger(rows) && Number.isSafeInteger(cols) &&
     rows > 0 && cols > 0 && rows*cols <= 50000 && cols <= 1024;
   const valid = layoutOK && rom && codec && Number.isSafeInteger(base) &&
     base >= 0 && base+rows*cols*codec.width <= rom.length;
@@ -255,7 +276,7 @@ function drawMap(win,map,reference=false) {
     const row=body.insertRow();
     row.append(axisLabel(ys[r],referenceY[r],axes.y));
     for (let c=0; c<cols; c++) {
-      const offset=base+(r*cols+c)*codec.width;
+      const offset=base+mapCellOffset(map,r,c,codec.width);
       const raw=valid ? readRaw(rom,offset,codec) : NaN;
       const value=scaled(raw,map.value?.conversion);
       const cell=row.insertCell();
@@ -396,6 +417,7 @@ function demo() {
   state.bin="Synthetic ROM";
   state.pack="Demo pack";
   state.categories=new Map([[1,"Examples"]]);
+  collapsedFolders.clear();
   state.maps=[
     {id:"demo_grid",description:"Load × speed",address:"0x20",rows:6,cols:8,data,value,x:rpm,y:load,categories:[1]},
     {id:"demo_curve",description:"Speed curve",address:"0xC0",rows:1,cols:8,data,value,x:rpm,categories:[1]}
@@ -416,6 +438,7 @@ function receive(type,a,b) {
     state.pack=a;
     state.maps=b.objects;
     state.categories=new Map(b.categories.map(category=>[category.id,category.name]));
+    collapsedFolders.clear();
     $("search").value="";
     refreshComparison();
     status("Imported "+state.maps.length.toLocaleString()+" maps from "+a);

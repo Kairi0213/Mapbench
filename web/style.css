@@ -28,10 +28,16 @@ small{color:var(--muted);font:11px ui-monospace,monospace}
 .comparison-controls{display:flex;gap:4px;margin:0 12px 10px}
 .comparison-controls button{flex:1;min-width:0}
 #comparison-summary{margin:0 12px 10px;color:var(--muted);font-size:11px;line-height:1.4;overflow-wrap:anywhere}
-.map{display:block;text-align:left;border:0;border-radius:0;width:100%;padding:8px 12px;background:transparent;border-bottom:1px solid #23333d}
+.map-folder summary{display:flex;align-items:center;gap:6px;padding:5px 11px;background:#1e2e3a;cursor:pointer;list-style:none;border-bottom:1px solid #314653}
+.map-folder summary::-webkit-details-marker{display:none}
+.map-folder summary::before{content:"▸";color:#afc5cc}
+.map-folder[open] summary::before{content:"▾"}
+.map-folder .folder-name{font-size:12px;font-weight:650;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.map{display:flex;align-items:center;gap:5px;text-align:left;border:0;border-radius:0;width:100%;padding:4px 10px 4px 22px;background:transparent;font-size:12px}
 .map[aria-pressed=true]{box-shadow:inset 3px 0 var(--accent);background:#233b42}
-.map strong,.map small{display:block;overflow:hidden;text-overflow:ellipsis}
-.map small{margin-top:4px}
+.map-name{flex:1;overflow:hidden;text-overflow:ellipsis}
+.map-icon{color:var(--muted)}
+.map small{flex:none;font-size:10px}
 .list-note{margin:12px;color:var(--muted)}
 .desk{position:relative;overflow:hidden;background-color:#111a23;background-image:radial-gradient(#334553 1px,transparent 1px);background-size:17px 17px}
 .empty{position:absolute;top:45%;left:50%;width:min(90%,420px);transform:translate(-50%,-50%);text-align:center;color:var(--muted)}

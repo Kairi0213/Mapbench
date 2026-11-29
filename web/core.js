@@ -72,6 +72,11 @@ function mapAxes(map) {
   return {x:map.x,y:map.y};
 }
 
+function mapCellOffset(map, row, col, width) {
+  const index = map.inverse ? col * map.rows + row : row * map.cols + col;
+  return index * width;
+}
+
 function compareBytes(primary, comparison, offset, length) {
   if (!Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(length) || length <= 0 ||
       offset+length > Math.min(primary.length,comparison.length)) return null;
@@ -98,4 +103,4 @@ function compareMap(map, primary, comparison, base) {
   return incomplete ? null : false;
 }
 
-if (typeof module !== "undefined") module.exports = {address,storage,readRaw,scaled,encode,axisPoints,mapAxes,compareBytes,compareMap};
+if (typeof module !== "undefined") module.exports = {address,storage,readRaw,scaled,encode,axisPoints,mapAxes,mapCellOffset,compareBytes,compareMap};
