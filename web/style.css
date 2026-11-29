@@ -95,14 +95,6 @@ td input{width:82px;background:var(--input);border:1px solid var(--accent);paddi
 .hex-byte{color:#fff8ed}
 @media(max-width:870px){main{grid-template-columns:195px minmax(0,1fr)}header{gap:4px;padding:0 7px}.brand{margin-right:4px}button{padding:5px 6px}}
 [hidden]{display:none!important}
-#workspace-tools{display:flex;align-items:center;gap:inherit;flex:1;min-width:0}
-#preferences-tab[aria-pressed=true]{background:var(--selected);border-color:var(--accent)}
-#preferences{overflow:auto;padding:32px clamp(20px,6vw,76px);background:var(--bg)}
-#preferences h1{margin:0 0 18px;font-size:24px}
-#appearance{display:flex;gap:18px;width:min(100%,360px);margin:0;padding:12px 16px 15px;border:1px solid var(--edge);background:var(--panel)}
-#appearance legend{font-weight:650;padding:0 5px}
-#appearance label{display:flex;align-items:center;gap:5px;cursor:pointer}
-#appearance input{accent-color:var(--accent)}
 td.heat-cell{color:#fff8ed}
 td.heat-cell.changed{color:#ffe1a2}
 td.heat-cell.comparison-difference{outline-color:#e1b7f6}

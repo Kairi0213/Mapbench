@@ -4,15 +4,12 @@
 <link rel="stylesheet" href="style.css">
 <header>
   <div class="brand"><span>▦</span> Mapbench</div>
-  <button id="preferences-tab" aria-controls="preferences" aria-pressed="false">Preferences</button>
-  <div id="workspace-tools">
-    <button id="bin">Open Binary</button><button class="primary" id="kp">Import .kp</button>
-    <span class="divider"></span><button id="demo">Demo</button><button id="tile">Tile Windows</button>
-    <button id="hex">Hex View</button><button id="undo">Undo</button>
-    <button id="export">Export Binary…</button>
-  </div>
+  <button id="bin">Open Binary</button><button class="primary" id="kp">Import .kp</button>
+  <span class="divider"></span><button id="demo">Demo</button><button id="tile">Tile Windows</button>
+  <button id="hex">Hex View</button><button id="undo">Undo</button>
+  <button id="export">Export Binary…</button>
 </header>
-<main id="workspace">
+<main>
   <aside>
     <div class="aside-head"><strong>Calibration maps</strong><small id="count"></small></div>
     <input type="search" id="search" placeholder="Find a map…" aria-label="Find a map">
@@ -29,14 +26,6 @@
     <button id="start">Try the demo</button></div>
   </section>
 </main>
-<section id="preferences" aria-labelledby="preferences-heading" hidden>
-  <h1 id="preferences-heading" tabindex="-1">Preferences</h1>
-  <fieldset id="appearance">
-    <legend>Appearance</legend>
-    <label><input type="radio" name="theme" value="light"> Light</label>
-    <label><input type="radio" name="theme" value="dark"> Dark</label>
-  </fieldset>
-</section>
 <footer><span id="files"></span>
   <form id="base-form" hidden>
     <label for="base">Binary Base (hex)</label>

@@ -475,6 +475,10 @@ function demo() {
   status("Demo loaded · Double-click a cell and press Return to apply");
 }
 function receive(type,a,b) {
+  if (type === "theme") {
+    applyTheme(a);
+    return;
+  }
   if (type === "pack") {
     dropMapWindows();
     if (state.demo) {
@@ -514,33 +518,10 @@ function receive(type,a,b) {
   refresh();
 }
 $("search").oninput=refresh;
-const preferencesTab=$("preferences-tab");
-preferencesTab.onclick=()=>{
-  const open=$("preferences").hidden;
-  $("preferences").hidden=!open;
-  $("workspace").hidden=open;
-  $("workspace-tools").hidden=open;
-  preferencesTab.setAttribute("aria-pressed",open);
-  preferencesTab.textContent=open ? "Workspace" : "Preferences";
-  if (open) $("preferences-heading").focus();
-  else {
-    window.dispatchEvent(new Event("resize"));
-    preferencesTab.focus();
-  }
-};
-const themeInputs=Array.from(document.querySelectorAll('input[name="theme"]'));
 function applyTheme(theme) {
-  document.documentElement.dataset.theme=theme;
-  for (const input of themeInputs) input.checked=input.value===theme;
+  document.documentElement.dataset.theme=theme === "light" ? "light" : "dark";
 }
-applyTheme(window.mapbenchTheme === "light" ? "light" : "dark");
-for (const input of themeInputs) {
-  input.onchange=()=>{
-    if (!input.checked) return;
-    applyTheme(input.value);
-    native("setTheme",{theme:input.value});
-  };
-}
+applyTheme(window.mapbenchTheme);
 $("bin").onclick=()=>{if(acceptReplacement()) native("openBIN");};
 $("kp").onclick=()=>native("openKP");
 $("compare").onclick=()=>native("openComparison");
@@ -584,7 +565,6 @@ $("export").onclick=()=>{
   native("export",{data:btoa(chunks.join("")),name:state.bin.replace(/\.[^.]+$/,"")+"-edited.bin"});
 };
 window.addEventListener("resize",()=>{
-  if ($("workspace").hidden) return;
   for(const win of windows.values()) {
     if (win.restore) bounds(win,0,0,desk.clientWidth,desk.clientHeight);
     else bounds(win,...windowBounds(win));
