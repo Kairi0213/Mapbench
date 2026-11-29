@@ -59,10 +59,11 @@
       <label>Byte order<select name="endian"><option value="little">Little-endian</option><option value="big">Big-endian</option></select></label>
       <label>Layout<select name="layout"><option value="rows">Row-major</option><option value="columns">Column-major (inverse)</option></select></label>
       <label>Display units<input name="units" maxlength="32"></label>
-      <label>Scale factor<input name="factor" type="number" step="any" required></label>
-      <label>Value offset<input name="offset" type="number" step="any" required></label>
+      <label>Scale factor (×)<input name="factor" inputmode="decimal" spellcheck="false" required></label>
+      <label>Value offset (+/−)<input name="offset" inputmode="decimal" spellcheck="false" required></label>
       <label>Decimal places<input name="precision" type="number" min="0" max="12" required></label>
       <label class="map-checkbox"><input name="reciprocal" type="checkbox"> Reciprocal scaling</label>
+      <p class="wide-field scaling-formula" data-scaling-formula></p>
     </div>
     <div class="map-fields" id="map-x-fields" data-definition-panel="x" hidden></div>
     <div class="map-fields" id="map-y-fields" data-definition-panel="y" hidden></div>
@@ -96,9 +97,10 @@
     <option value="absolute">Absolute values</option><option value="add">Additive deltas</option>
     <option value="subtract">Subtractive deltas</option><option value="backwards">Reverse order</option>
   </select></label>
-  <label data-source="image">Scale factor<input name="factor" type="number" step="any"></label>
-  <label data-source="image">Value offset<input name="offset" type="number" step="any"></label>
+  <label data-source="image">Scale factor (×)<input name="factor" inputmode="decimal" spellcheck="false"></label>
+  <label data-source="image">Value offset (+/−)<input name="offset" inputmode="decimal" spellcheck="false"></label>
   <label class="map-checkbox" data-source="image"><input name="reciprocal" type="checkbox"> Reciprocal scaling</label>
+  <p class="wide-field scaling-formula" data-scaling-formula data-source="image"></p>
   <label class="wide-field" data-source="editable">Fixed values (separate with spaces or commas)
     <textarea name="values" rows="3" spellcheck="false"></textarea>
   </label>

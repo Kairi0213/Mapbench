@@ -672,6 +672,24 @@ function storageType(data,fallback) {
 function dataEncoding(type,endian) {
   return {bits:Number(type.slice(1)),endian,signed:type.startsWith("s"),float:type.startsWith("f")};
 }
+function signedDecimal(text) {
+  const normalized=text.trim().replace(/−/g,"-");
+  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(normalized)) return NaN;
+  return Number(normalized);
+}
+function refreshScalingFormulas() {
+  const fields=$("map-form").elements;
+  for (const [id,prefix] of [["map-cell-fields",""],["map-x-fields","x_"],["map-y-fields","y_"]]) {
+    const factor=signedDecimal(fields.namedItem(prefix+"factor").value);
+    const offset=signedDecimal(fields.namedItem(prefix+"offset").value);
+    const reciprocal=fields.namedItem(prefix+"reciprocal").checked;
+    const multiplier=Number.isFinite(factor) ? String(factor).replace(/^-/,"−") : "factor";
+    const shift=Number.isFinite(offset) ? (offset<0 ? " − " : " + ")+Math.abs(offset) : " + offset";
+    const expression=reciprocal ? multiplier+" ÷ raw" : "raw × "+multiplier;
+    $(id).querySelector("[data-scaling-formula]").textContent="Displayed = "+expression+shift;
+  }
+}
+$("map-form").addEventListener("input",refreshScalingFormulas);
 function axisInputs(panel) {
   return Object.fromEntries(Array.from(panel.fields,([name,field])=>
     [name,field.type==="checkbox" ? field.checked : field.value.trim()]));
@@ -714,8 +732,8 @@ function readAxisDefinition(key,count,oldCount) {
     if (!layout || !Number.isSafeInteger(start) || start<0 || start+count*layout.width>0x100000000) {
       throw Error("Enter a valid hexadecimal address and encoding for this axis.");
     }
-    const factor=Number(options.factor), offset=Number(options.offset);
-    if (!options.factor || !options.offset || !Number.isFinite(factor) || !Number.isFinite(offset)) {
+    const factor=signedDecimal(options.factor), offset=signedDecimal(options.offset);
+    if (!Number.isFinite(factor) || !Number.isFinite(offset)) {
       throw Error("Enter a finite scale factor and value offset for this axis.");
     }
     value.conversion={factor,offset,reciprocal:options.reciprocal};
@@ -752,6 +770,7 @@ function openMapEditor(index=null) {
   const axes=map ? mapAxes(map) : {};
   loadAxisEditor("x",axes.x);
   loadAxisEditor("y",axes.y);
+  refreshScalingFormulas();
   showDefinitionTab("map");
   const folders=Array.from(new Set(state.categories.values()),name=>{
     const option=element("option");
@@ -781,7 +800,8 @@ function saveMapDefinition(event) {
   const rows=Number(data.get("rows")), cols=Number(data.get("cols"));
   const encoding=dataEncoding(data.get("type"),data.get("endian"));
   const codec=storage(encoding);
-  const factor=Number(data.get("factor")), offset=Number(data.get("offset")), precision=Number(data.get("precision"));
+  const factor=signedDecimal(data.get("factor")), offset=signedDecimal(data.get("offset"));
+  const precision=Number(data.get("precision"));
   const error=$("map-form-error");
   function fail(text,section) {
     showDefinitionTab(section);
@@ -796,7 +816,7 @@ function saveMapDefinition(event) {
   } else if (!Number.isSafeInteger(rows) || !Number.isSafeInteger(cols) ||
              cols<1 || cols>1024 || rows<1 || rows*cols>50000) {
     message="Choose at least one row and column, with no more than 1,024 columns and 50,000 cells.";
-  } else if (!data.get("factor") || !data.get("offset") || !data.get("precision") ||
+  } else if (!data.get("precision") ||
              !Number.isFinite(factor) || !Number.isFinite(offset) || !Number.isInteger(precision) ||
              precision<0 || precision>12) {
     message="Enter a finite factor and offset and between 0 and 12 decimal places.";
