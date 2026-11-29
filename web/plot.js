@@ -27,15 +27,14 @@ function normalHeight(value,low,high) {
   return Number.isFinite(span) ? (value-low)/span : (value/2-low/2)/(high/2-low/2);
 }
 
-function renderMapPlot(win,map,values,xs,ys,low,high) {
+function renderMapPlot(win,map,values,xs,ys,low,high,container=win.content) {
   const canvas=element("canvas","map-plot");
-  canvas.setAttribute("aria-label",win.view==="2D" ? "Two-dimensional map plot" : "Rotatable three-dimensional map plot");
+  canvas.setAttribute("aria-label",container===win.content ? "Rotatable three-dimensional map plot" : "Rotatable three-dimensional byte surface");
   const scene=win.orbit || (win.orbit={yaw:-0.72,pitch:0.55});
   const {cols,rows}=map;
   const xScale=plotScale(Array.from({length:cols},(_,i)=>xs[i]));
   const yScale=plotScale(Array.from({length:rows},(_,i)=>ys[i]));
   const read=(r,c)=>values[r*cols+c];
-  const precision=map.value?.precision;
 
   function draw() {
     const width=canvas.clientWidth, height=canvas.clientHeight;
@@ -54,56 +53,6 @@ function renderMapPlot(win,map,values,xs,ys,low,high) {
     ctx.font="11px ui-monospace, monospace";
     const axes=mapAxes(map);
     const axisName=(axis,fallback)=>axis?.value?.units || axis?.value?.description || fallback;
-    if (win.view==="2D") {
-      const vertical=cols===1 && rows>1;
-      const axis=vertical ? yScale : xScale;
-      const count=vertical ? rows : cols;
-      const left=Math.min(112,Math.max(46,ctx.measureText(format(low,precision)).width+14,
-        ctx.measureText(format(high,precision)).width+14));
-      const top=14, bottom=height-36, right=width-15;
-      const plotX=n=>left+n*(right-left);
-      const plotY=n=>bottom-n*(bottom-top);
-      ctx.textAlign="right";
-      ctx.textBaseline="middle";
-      for (let i=0;i<=4;i++) {
-        const y=plotY(i/4);
-        ctx.fillStyle=muted;
-        ctx.fillText(format(low*(1-i/4)+high*(i/4),precision),left-5,y);
-        ctx.beginPath();
-        ctx.moveTo(left,y);
-        ctx.lineTo(right,y);
-        ctx.strokeStyle=line;
-        ctx.stroke();
-      }
-      const traces=plotIndices(vertical ? 1 : rows,24);
-      for (const [index,row] of traces.entries()) {
-        const hue=28+(index*137.5)%335;
-        const color=traces.length===1 ? accent : `hsl(${hue} 62% ${document.documentElement.dataset.theme==="light" ? 35 : 70}%)`;
-        ctx.beginPath();
-        let connected=false;
-        for (const i of plotIndices(count,1200)) {
-          const value=vertical ? read(i,0) : read(row,i);
-          if (!Number.isFinite(value)) {connected=false;continue;}
-          const x=plotX(axis.positions[i]), y=plotY(normalHeight(value,low,high));
-          if (count===1) {ctx.moveTo(x+3,y);ctx.arc(x,y,3,0,Math.PI*2);}
-          else if (connected) ctx.lineTo(x,y);
-          else ctx.moveTo(x,y);
-          connected=true;
-        }
-        ctx.lineWidth=traces.length===1 ? 2 : 1.1;
-        ctx.strokeStyle=color;
-        ctx.stroke();
-      }
-      ctx.fillStyle=ink;
-      ctx.textAlign="left";
-      ctx.fillText(format(axis.first,2),left,bottom+13);
-      ctx.textAlign="right";
-      ctx.fillText(format(axis.last,2),right,bottom+13);
-      ctx.textAlign="center";
-      ctx.fillText(axisName(vertical ? axes.y : axes.x,vertical ? "Row" : "Column"),(left+right)/2,bottom+27);
-      return;
-    }
-
     const scale=Math.min(width*0.59,height*0.70);
     const cosYaw=Math.cos(scene.yaw), sinYaw=Math.sin(scene.yaw);
     const cosPitch=Math.cos(scene.pitch), sinPitch=Math.sin(scene.pitch);
@@ -161,24 +110,22 @@ function renderMapPlot(win,map,values,xs,ys,low,high) {
     }
   }
 
-  if (win.view==="3D") {
-    canvas.tabIndex=0;
-    canvas.classList.add("orbit-plot");
-    const rotate=(dx,dy)=>{
-      scene.yaw+=dx;
-      scene.pitch=Math.max(0.12,Math.min(1.38,scene.pitch+dy));
-      draw();
-    };
-    canvas.onpointerdown=event=>canvas.setPointerCapture(event.pointerId);
-    canvas.onpointermove=event=>{
-      if (canvas.hasPointerCapture(event.pointerId)) rotate(event.movementX*0.012,event.movementY*0.012);
-    };
-    canvas.onkeydown=event=>{
-      const move={ArrowLeft:[-0.12,0],ArrowRight:[0.12,0],ArrowUp:[0,-0.12],ArrowDown:[0,0.12]}[event.key];
-      if (move) {event.preventDefault();rotate(...move);}
-    };
-  }
-  win.content.replaceChildren(canvas);
+  canvas.tabIndex=0;
+  canvas.classList.add("orbit-plot");
+  const rotate=(dx,dy)=>{
+    scene.yaw+=dx;
+    scene.pitch=Math.max(0.12,Math.min(1.38,scene.pitch+dy));
+    draw();
+  };
+  canvas.onpointerdown=event=>canvas.setPointerCapture(event.pointerId);
+  canvas.onpointermove=event=>{
+    if (canvas.hasPointerCapture(event.pointerId)) rotate(event.movementX*0.012,event.movementY*0.012);
+  };
+  canvas.onkeydown=event=>{
+    const move={ArrowLeft:[-0.12,0],ArrowRight:[0.12,0],ArrowUp:[0,-0.12],ArrowDown:[0,0.12]}[event.key];
+    if (move) {event.preventDefault();rotate(...move);}
+  };
+  container.replaceChildren(canvas);
   win.plotRedraw=draw;
   if (typeof ResizeObserver !== "undefined") {
     win.plotObserver=new ResizeObserver(draw);

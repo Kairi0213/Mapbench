@@ -40,10 +40,11 @@ function heatColor(value, low, high) {
     Math.round(start+(heatStops[segment+1][i]-start)*(position-segment)));
   return "rgb("+channels.join(",")+")";
 }
-function heatLegend(low, high, precision) {
+function heatLegend(low, high, precision, hexDigits=0) {
   const legend=element("span","heat-legend");
-  legend.append(element("span",null,"Min "+format(low,precision)),
-    element("span","heat-scale"),element("span",null,"Max "+format(high,precision)));
+  const display=value=>hexDigits ? "0x"+hex(value,hexDigits) : format(value,precision);
+  legend.append(element("span",null,"Min "+display(low)),
+    element("span","heat-scale"),element("span",null,"Max "+display(high)));
   legend.title="Heatmap range";
   return legend;
 }
@@ -211,29 +212,44 @@ function createWindow(key,label,width,height) {
     }
   }),button("×","Close window",() => closeWindow(key)));
   root.append(bar,meta,content,grip);
-  if (key !== "hex") {
-    const tools=element("div","map-window-tools");
-    win.view="Table";
-    win.viewButtons=new Map();
-    for (const view of ["Table","2D","3D"]) {
-      const control=button(view,view+" view",()=>{
-        if (win.view===view) return;
-        win.view=view;
-        const [x,y,w,h]=windowBounds(win);
-        if (view!=="Table" && h<325) bounds(win,x,y,w,325);
-        drawMap(win,state.maps[win.mapIndex],typeof key !== "number");
-      });
-      win.viewButtons.set(view,control);
-      tools.append(control);
-    }
-    if (typeof key === "number") {
-      win.mapIndex=key;
-      tools.append(button("Edit","Edit map definition",()=>openMapEditor(key)),
-        button("Remove","Remove map definition",()=>removeMap(key)));
-    }
-    root.classList.add("map-window");
-    root.insertBefore(tools,content);
+  const tools=element("div","map-window-tools");
+  const isHex=key==="hex";
+  win.view=isHex ? "Dump" : "Table";
+  win.hexNumbers=isHex;
+  win.viewButtons=new Map();
+  const redraw=()=>isHex ? win.render() : drawMap(win,state.maps[win.mapIndex],typeof key !== "number");
+  for (const view of [win.view,"2D","3D"]) {
+    const control=button(view,view+" view",()=>{
+      if (win.view===view) return;
+      win.view=view;
+      const [x,y,w,h]=windowBounds(win);
+      if (view==="3D" && h<325) bounds(win,x,y,w,325);
+      redraw();
+    });
+    win.viewButtons.set(view,control);
+    tools.append(control);
   }
+  win.format=element("select","grid-format");
+  win.format.setAttribute("aria-label","2D number format");
+  for (const [name,label] of [["decimal","Dec"],["hex","Hex"]]) {
+    const choice=element("option",null,label);
+    choice.value=name;
+    win.format.append(choice);
+  }
+  win.format.value=isHex ? "hex" : "decimal";
+  win.format.hidden=true;
+  win.format.onchange=()=>{
+    win.hexNumbers=win.format.value==="hex";
+    redraw();
+  };
+  tools.append(win.format);
+  if (typeof key === "number") {
+    win.mapIndex=key;
+    tools.append(button("Edit","Edit map definition",()=>openMapEditor(key)),
+      button("Remove","Remove map definition",()=>removeMap(key)));
+  }
+  root.classList.add("map-window");
+  root.insertBefore(tools,content);
   root.addEventListener("pointerdown",() => focus(win));
   desk.append(root);
   const shift = 16 + (windows.size % 10) * 28;
@@ -244,6 +260,13 @@ function createWindow(key,label,width,height) {
   focus(win);
   refresh();
   return win;
+}
+function refreshView(win) {
+  win.plotObserver?.disconnect();
+  win.plotObserver=null;
+  win.plotRedraw=null;
+  win.format.hidden=win.view!=="2D";
+  for (const [view,control] of win.viewButtons) control.setAttribute("aria-pressed",view===win.view);
 }
 function updateWindows() {
   refreshComparison();
@@ -292,10 +315,7 @@ function editCell(cell, map, offset, value) {
   input.select();
 }
 function drawMap(win,map,reference=false) {
-  win.plotObserver?.disconnect();
-  win.plotObserver=null;
-  win.plotRedraw=null;
-  for (const [view,control] of win.viewButtons) control.setAttribute("aria-pressed",view===win.view);
+  refreshView(win);
   win.meta.classList.remove("has-heat");
   const rom=reference ? state.comparison.bytes : state.rom;
   const otherRom=reference ? state.rom : state.comparison?.bytes;
@@ -303,6 +323,7 @@ function drawMap(win,map,reference=false) {
   const base = address(map.address) - state.base;
   const codec = storage(map.data);
   const precision = map.value?.precision;
+  const hexGrid=win.view==="2D" && win.hexNumbers;
   const layoutOK = Number.isSafeInteger(rows) && Number.isSafeInteger(cols) &&
     rows > 0 && cols > 0 && rows*cols <= 50000 && cols <= 1024;
   const valid = layoutOK && rom && codec && Number.isSafeInteger(base) &&
@@ -311,17 +332,16 @@ function drawMap(win,map,reference=false) {
     : !layoutOK || !codec ? "Unsupported map layout or cell encoding"
     : !valid ? "Outside loaded range 0x"+hex(state.base)+"–0x"+hex(state.base+rom.length-1)
         +" · Check Binary Base for a partial read"
-    : reference ? "Read-only comparison" : win.view==="Table" ? "Double-click a cell to edit · Return to apply" : "";
+    : hexGrid ? "Raw hexadecimal cells" : reference ? "Read-only comparison"
+    : win.view==="3D" ? "" : "Double-click a cell to edit · Return to apply";
   win.meta.textContent = [map.address,cols+" × "+rows,map.value?.units,note].filter(Boolean).join("  ·  ");
   if (!layoutOK || !codec) {
     win.content.replaceChildren(element("p","list-note","This map uses an unsupported layout or cell encoding."));
     return;
   }
-  const table = element("table");
-  const head = table.createTHead().insertRow();
   const axes=mapAxes(map);
   const xs=axisPoints(axes.x,cols,rom,state.base), ys=axisPoints(axes.y,rows,rom,state.base);
-  if (win.view!=="Table") {
+  if (win.view==="3D") {
     if (!valid) {
       win.content.replaceChildren(element("p","list-note",note));
       return;
@@ -344,6 +364,8 @@ function drawMap(win,map,reference=false) {
     renderMapPlot(win,map,values,xs,ys,low,high);
     return;
   }
+  const table = element("table",win.view==="2D" ? "value-grid" : null);
+  const head = table.createTHead().insertRow();
   const referenceX=otherRom ? axisPoints(axes.x,cols,otherRom,state.base) : [];
   const referenceY=otherRom ? axisPoints(axes.y,rows,otherRom,state.base) : [];
   function axisLabel(value, reference, axis) {
@@ -369,22 +391,27 @@ function drawMap(win,map,reference=false) {
       const raw=valid ? readRaw(rom,offset,codec) : NaN;
       const value=scaled(raw,map.value?.conversion);
       const cell=row.insertCell();
-      cell.textContent = format(value,precision);
-      if (!valid || !Number.isFinite(value)) continue;
+      const bits=valid && hexGrid ? readBits(rom,offset,codec) : NaN;
+      cell.textContent = Number.isFinite(bits) ? "0x"+hex(bits,codec.width*2) : format(value,precision);
+      if (!valid || (!Number.isFinite(value) && !hexGrid)) continue;
       cell.classList.add("heat-cell");
-      heatCells.push({cell,value});
-      low=Math.min(low,value);
-      high=Math.max(high,value);
+      const heat=hexGrid ? bits : value;
+      heatCells.push({cell,value:heat});
+      low=Math.min(low,heat);
+      high=Math.max(high,heat);
       cell.title = "Map address 0x"+hex(offset+state.base)+" · file offset 0x"+hex(offset)+" · raw "+raw;
       if (otherRom && compareBytes(rom,otherRom,offset,codec.width)) {
         cell.classList.add("comparison-difference");
         const other=readRaw(otherRom,offset,codec);
-        cell.title+=" · other binary "+format(scaled(other,map.value?.conversion),precision);
+        const otherValue=hexGrid ? "0x"+hex(readBits(otherRom,offset,codec),codec.width*2) :
+          format(scaled(other,map.value?.conversion),precision);
+        cell.title+=" · other binary "+otherValue;
       }
       if (reference) continue;
+      cell.classList.toggle("changed",compareBytes(rom,state.original,offset,codec.width));
+      if (hexGrid) continue;
       cell.classList.add("editable");
       cell.tabIndex = 0;
-      cell.classList.toggle("changed",compareBytes(rom,state.original,offset,codec.width));
       cell.ondblclick = () => editCell(cell,map,offset,value);
       cell.onkeydown = e => {
         if (e.key === "Enter" && e.target === cell) editCell(cell,map,offset,value);
@@ -393,17 +420,17 @@ function drawMap(win,map,reference=false) {
   }
   if (heatCells.length) {
     for (const {cell,value} of heatCells) cell.style.backgroundColor=heatColor(value,low,high);
-    showHeatLegend(win,low,high,precision);
+    showHeatLegend(win,low,high,precision,hexGrid ? codec.width*2 : 0);
   }
   const {scrollLeft,scrollTop} = win.content;
   win.content.replaceChildren(table);
   win.content.scrollTo(scrollLeft,scrollTop);
 }
-function showHeatLegend(win,low,high,precision) {
+function showHeatLegend(win,low,high,precision,hexDigits=0) {
   const details=element("span","map-meta",win.meta.textContent);
   details.title=details.textContent;
   win.meta.classList.add("has-heat");
-  win.meta.replaceChildren(details,heatLegend(low,high,precision));
+  win.meta.replaceChildren(details,heatLegend(low,high,precision,hexDigits));
 }
 function showMap(i) {
   const map=state.maps[i];
@@ -448,14 +475,16 @@ function showHex() {
   input.value="0";
   const go=element("button",null,"Go");
   const pre=element("pre","hex-content");
+  const page=element("div","hex-page");
+  win.content.classList.add("hex-workspace");
   const previous=button("‹","Previous 256 bytes",()=>jump(-256));
   const next=button("›","Next 256 bytes",()=>jump(256));
   previous.type=next.type="button";
   form.append(label,input,go,previous,next);
-  win.content.append(form,pre);
+  win.content.append(form,page);
   let start=0;
   function jump(delta) {
-    start=Math.min(Math.floor((state.rom.length-1)/16)*16,Math.max(0,start+delta));
+    start=Math.min(state.rom.length-1,Math.max(0,start+delta));
     input.value=hex(start);
     win.render();
   }
@@ -467,24 +496,62 @@ function showHex() {
     jump(0);
   };
   win.render=()=>{
+    refreshView(win);
     start=Math.min(start,state.rom.length-1);
+    input.value=hex(start);
+    const bytes=state.rom.subarray(start,start+256);
+    const digits=win.view==="3D" || win.hexNumbers ? 2 : 0;
+    win.meta.replaceChildren(element("span","map-meta",state.bin+"  ·  "+state.rom.length.toLocaleString()+" bytes  ·  0x"+
+      hex(start)+"–0x"+hex(start+bytes.length-1)),heatLegend(0,255,0,win.view==="Dump" ? 2 : digits));
+    previous.disabled=start===0;
+    next.disabled=start+256>=state.rom.length;
+    if (win.view==="3D") {
+      const cols=Math.min(16,bytes.length), rows=Math.ceil(bytes.length/cols);
+      const values=Float64Array.from({length:cols*rows},(_,index)=>bytes[index] ?? NaN);
+      const columns=Array.from({length:cols},(_,index)=>index);
+      const lines=Array.from({length:rows},(_,index)=>start+index*16);
+      renderMapPlot(win,{cols,rows,x:{value:{description:"Column"}},y:{value:{description:"File offset"}},
+        value:{units:"Byte"}},values,columns,lines,0,255,page);
+      return;
+    }
+    if (win.view==="2D") {
+      const table=element("table","value-grid hex-grid");
+      table.setAttribute("aria-label","2D binary byte grid");
+      const head=table.createTHead().insertRow();
+      head.append(element("th",null,"Offset"));
+      for (let col=0; col<16; col++) head.append(element("th",null,"+"+hex(col,1)));
+      const body=table.createTBody();
+      for (let row=0; row<bytes.length; row+=16) {
+        const line=body.insertRow();
+        line.append(element("th",null,hex(start+row,8)));
+        for (let col=0; col<16; col++) {
+          const offset=row+col;
+          const cell=line.insertCell();
+          if (offset>=bytes.length) {cell.textContent="—";continue;}
+          const value=bytes[offset];
+          cell.textContent=win.hexNumbers ? hex(value,2) : String(value);
+          cell.className="heat-cell";
+          cell.style.backgroundColor=heatColor(value,0,255);
+          cell.title="File offset 0x"+hex(start+offset)+" · 0x"+hex(value,2)+" · "+value;
+        }
+      }
+      page.replaceChildren(table);
+      return;
+    }
     const lines=document.createDocumentFragment();
-    for(let offset=start;offset<Math.min(start+256,state.rom.length);offset+=16){
-      const bytes=Array.from(state.rom.subarray(offset,offset+16));
-      lines.append(hex(offset,8)+"  ");
-      for (const value of bytes) {
+    for(let offset=0;offset<bytes.length;offset+=16){
+      const row=Array.from(bytes.subarray(offset,offset+16));
+      lines.append(hex(start+offset,8)+"  ");
+      for (const value of row) {
         const byte=element("span","hex-byte",hex(value,2));
         byte.style.backgroundColor=heatColor(value,0,255);
         lines.append(byte," ");
       }
-      lines.append(" ".repeat((16-bytes.length)*3+1)+
-        bytes.map(v=>v>=32&&v<=126?String.fromCharCode(v):".").join("")+"\n");
+      lines.append(" ".repeat((16-row.length)*3+1)+
+        row.map(v=>v>=32&&v<=126?String.fromCharCode(v):".").join("")+"\n");
     }
     pre.replaceChildren(lines);
-    win.meta.replaceChildren(element("span","map-meta",state.bin+"  ·  "+state.rom.length.toLocaleString()+" bytes"),
-      heatLegend(0,255,0));
-    previous.disabled=start===0;
-    next.disabled=start+256>=state.rom.length;
+    page.replaceChildren(pre);
   };
   win.render();
 }

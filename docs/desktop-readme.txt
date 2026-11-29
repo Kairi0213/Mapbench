@@ -10,8 +10,11 @@ Open Binary accepts any file extension, including files with none.
 
 Expand a folder in the sidebar and click a map to open its table.
 The heatmap legend shows the minimum and maximum displayed values.
-Each map window offers Table, 2D, and 3D views. Drag the 3D view or use
-the arrow keys to rotate it. Drag a window by its title bar, resize it
+Each map window offers Table, 2D, and 3D views. The 2D grid shows
+scaled decimal values or the raw hexadecimal cell values. Hex View
+offers a dump, a 2D byte grid with decimal and hex, and a 3D surface of
+the current page. Drag a 3D view or use the arrow keys to rotate it.
+Drag a window by its title bar, resize it
 from the lower-right corner, or choose Tile Windows.
 Double-click a value and press Return to apply the edit. Undo restores
 the previous bytes. Export Binary saves a new binary file.

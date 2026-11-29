@@ -13,11 +13,15 @@ function storage(data) {
     method: data.float ? "Float32" : (data.signed ? "Int" : "Uint") + data.bits};
 }
 
-function readRaw(bytes, offset, codec) {
+function readRaw(bytes, offset, codec, method=codec?.method) {
   if (!bytes || !codec || !Number.isSafeInteger(offset) || offset < 0 ||
       offset + codec.width > bytes.length) return NaN;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  return view["get" + codec.method](offset, codec.little);
+  return view["get" + method](offset, codec.little);
+}
+
+function readBits(bytes, offset, codec) {
+  return readRaw(bytes,offset,codec,"Uint"+(codec.width*8));
 }
 
 function scaled(raw, conversion) {
