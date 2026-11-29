@@ -4,7 +4,7 @@
 <link rel="stylesheet" href="style.css">
 <header>
   <div class="brand"><span>▦</span> Mapbench</div>
-  <button id="bin">Open Binary</button><button class="primary" id="kp">Import .kp</button>
+  <button id="bin">Open Binary</button><button class="primary" id="kp">Import Maps…</button>
   <span class="divider"></span><button id="demo">Demo</button><button id="tile">Tile Windows</button>
   <button id="hex">Hex View</button><button id="undo">Undo</button>
   <button id="export">Export Binary…</button>
@@ -13,6 +13,10 @@
   <aside>
     <div class="aside-head"><strong>Calibration maps</strong><small id="count"></small></div>
     <input type="search" id="search" placeholder="Find a map…" aria-label="Find a map">
+    <div class="map-tools">
+      <button id="new-map">Add Map…</button>
+      <button id="save-maps">Save Maps…</button>
+    </div>
     <div class="comparison-controls">
       <button id="compare">Compare Binary…</button>
       <button id="clear-compare" hidden>Clear</button>
@@ -33,4 +37,32 @@
     <button>Apply</button>
   </form>
   <span id="status" role="status">Ready</span></footer>
-<script src="core.js"></script><script src="app.js"></script></html>
+<dialog id="map-editor" aria-labelledby="map-editor-title">
+  <form id="map-form">
+    <h2 id="map-editor-title"></h2>
+    <div class="map-fields">
+      <label class="wide-field">Name<input name="name" required maxlength="250"></label>
+      <label>Address (hex)<input name="address" required pattern="(0[xX])?[0-9a-fA-F]{1,8}" spellcheck="false"></label>
+      <label>Folder<input name="folder" maxlength="120" list="map-folder-options"></label>
+      <datalist id="map-folder-options"></datalist>
+      <label>Columns<input name="cols" type="number" min="1" max="1024" required></label>
+      <label>Rows<input name="rows" type="number" min="1" max="50000" required></label>
+      <label>Cell type<select name="type"><option value="u8">Unsigned 8-bit</option><option value="s8">Signed 8-bit</option>
+        <option value="u16">Unsigned 16-bit</option><option value="s16">Signed 16-bit</option>
+        <option value="u32">Unsigned 32-bit</option><option value="s32">Signed 32-bit</option>
+        <option value="f32">Float 32-bit</option></select></label>
+      <label>Byte order<select name="endian"><option value="little">Little-endian</option><option value="big">Big-endian</option></select></label>
+      <label>Layout<select name="layout"><option value="rows">Row-major</option><option value="columns">Column-major (inverse)</option></select></label>
+      <label>Display units<input name="units" maxlength="32"></label>
+      <label>Scale factor<input name="factor" type="number" step="any" required></label>
+      <label>Value offset<input name="offset" type="number" step="any" required></label>
+      <label>Decimal places<input name="precision" type="number" min="0" max="12" required></label>
+      <label class="map-checkbox"><input name="reciprocal" type="checkbox"> Reciprocal scaling</label>
+    </div>
+    <p id="map-form-error" role="alert" hidden></p>
+    <div class="map-editor-actions">
+      <button id="cancel-map" type="button">Cancel</button><button class="primary">Apply</button>
+    </div>
+  </form>
+</dialog>
+<script src="core.js"></script><script src="plot.js"></script><script src="app.js"></script></html>

@@ -4,7 +4,7 @@ const desk = $("desk");
 const windows = new Map();
 const collapsedFolders = new Set();
 const state = {maps:[], categories:new Map(), rom:null, original:null, history:[], pack:"", bin:"", demo:false, base:0,
-  comparison:null, differences:[]};
+  comparison:null, differences:[], mapsDirty:false};
 let sequence = 0;
 
 function element(tag, className, text) {
@@ -49,7 +49,7 @@ function heatLegend(low, high, precision) {
 }
 function refreshComparison() {
   state.differences=state.comparison ? state.maps.map(map =>
-    compareMap(map,state.rom,state.comparison.bytes,state.base)) : [];
+    map ? compareMap(map,state.rom,state.comparison.bytes,state.base) : undefined) : [];
 }
 function refresh() {
   const query = $("search").value.trim().toLowerCase();
@@ -57,6 +57,7 @@ function refresh() {
   const folders = new Map();
   let matches = 0;
   for (const [i,map] of state.maps.entries()) {
+    if (!map) continue;
     if (state.comparison && state.differences[i] !== true) continue;
     const category = (map.categories || []).map(id => state.categories.get(id)).filter(Boolean).join(" / ");
     if (!([title(map),map.id,map.address,category].join(" ").toLowerCase().includes(query))) continue;
@@ -93,9 +94,11 @@ function refresh() {
     matches ? "Showing the first 600 matches. Search to narrow the list." :
       (state.pack ? (state.comparison ? "No differing maps match the current view." : "No matching maps.") : "No map pack loaded.")));
   $("list").replaceChildren(list);
-  $("count").textContent = matches + " / " + state.maps.length;
+  $("count").textContent = matches + " / " + state.maps.filter(Boolean).length;
   $("files").textContent = [state.bin || "No binary",state.pack || "No pack",
+    state.mapsDirty ? "Unsaved map definitions" : "",
     state.history.length ? state.history.length+" edits" : ""].filter(Boolean).join("  ·  ");
+  $("save-maps").disabled = !state.pack && !state.mapsDirty;
   $("undo").disabled = !state.history.length;
   $("export").disabled = !state.rom || state.demo;
   $("hex").disabled = !state.rom;
@@ -180,7 +183,9 @@ function drag(handle,win,resize) {
   });
 }
 function closeWindow(key) {
-  windows.get(key)?.root.remove();
+  const win=windows.get(key);
+  win?.plotObserver?.disconnect();
+  win?.root.remove();
   windows.delete(key);
   refresh();
 }
@@ -206,6 +211,29 @@ function createWindow(key,label,width,height) {
     }
   }),button("×","Close window",() => closeWindow(key)));
   root.append(bar,meta,content,grip);
+  if (key !== "hex") {
+    const tools=element("div","map-window-tools");
+    win.view="Table";
+    win.viewButtons=new Map();
+    for (const view of ["Table","2D","3D"]) {
+      const control=button(view,view+" view",()=>{
+        if (win.view===view) return;
+        win.view=view;
+        const [x,y,w,h]=windowBounds(win);
+        if (view!=="Table" && h<325) bounds(win,x,y,w,325);
+        drawMap(win,state.maps[win.mapIndex],typeof key !== "number");
+      });
+      win.viewButtons.set(view,control);
+      tools.append(control);
+    }
+    if (typeof key === "number") {
+      win.mapIndex=key;
+      tools.append(button("Edit","Edit map definition",()=>openMapEditor(key)),
+        button("Remove","Remove map definition",()=>removeMap(key)));
+    }
+    root.classList.add("map-window");
+    root.insertBefore(tools,content);
+  }
   root.addEventListener("pointerdown",() => focus(win));
   desk.append(root);
   const shift = 16 + (windows.size % 10) * 28;
@@ -264,6 +292,10 @@ function editCell(cell, map, offset, value) {
   input.select();
 }
 function drawMap(win,map,reference=false) {
+  win.plotObserver?.disconnect();
+  win.plotObserver=null;
+  win.plotRedraw=null;
+  for (const [view,control] of win.viewButtons) control.setAttribute("aria-pressed",view===win.view);
   win.meta.classList.remove("has-heat");
   const rom=reference ? state.comparison.bytes : state.rom;
   const otherRom=reference ? state.rom : state.comparison?.bytes;
@@ -279,7 +311,7 @@ function drawMap(win,map,reference=false) {
     : !layoutOK || !codec ? "Unsupported map layout or cell encoding"
     : !valid ? "Outside loaded range 0x"+hex(state.base)+"–0x"+hex(state.base+rom.length-1)
         +" · Check Binary Base for a partial read"
-    : reference ? "Read-only comparison" : "Double-click a cell to edit · Return to apply";
+    : reference ? "Read-only comparison" : win.view==="Table" ? "Double-click a cell to edit · Return to apply" : "";
   win.meta.textContent = [map.address,cols+" × "+rows,map.value?.units,note].filter(Boolean).join("  ·  ");
   if (!layoutOK || !codec) {
     win.content.replaceChildren(element("p","list-note","This map uses an unsupported layout or cell encoding."));
@@ -289,6 +321,29 @@ function drawMap(win,map,reference=false) {
   const head = table.createTHead().insertRow();
   const axes=mapAxes(map);
   const xs=axisPoints(axes.x,cols,rom,state.base), ys=axisPoints(axes.y,rows,rom,state.base);
+  if (win.view!=="Table") {
+    if (!valid) {
+      win.content.replaceChildren(element("p","list-note",note));
+      return;
+    }
+    const values=new Float64Array(rows*cols);
+    let low=Infinity, high=-Infinity;
+    for (let row=0; row<rows; row++) {
+      for (let col=0; col<cols; col++) {
+        const offset=base+mapCellOffset(map,row,col,codec.width);
+        const value=scaled(readRaw(rom,offset,codec),map.value?.conversion);
+        values[row*cols+col]=value;
+        if (Number.isFinite(value)) {low=Math.min(low,value);high=Math.max(high,value);}
+      }
+    }
+    if (!Number.isFinite(low)) {
+      win.content.replaceChildren(element("p","list-note","No finite values to plot."));
+      return;
+    }
+    showHeatLegend(win,low,high,precision);
+    renderMapPlot(win,map,values,xs,ys,low,high);
+    return;
+  }
   const referenceX=otherRom ? axisPoints(axes.x,cols,otherRom,state.base) : [];
   const referenceY=otherRom ? axisPoints(axes.y,rows,otherRom,state.base) : [];
   function axisLabel(value, reference, axis) {
@@ -338,19 +393,22 @@ function drawMap(win,map,reference=false) {
   }
   if (heatCells.length) {
     for (const {cell,value} of heatCells) cell.style.backgroundColor=heatColor(value,low,high);
-    const details=element("span","map-meta",win.meta.textContent);
-    details.title=details.textContent;
-    win.meta.classList.add("has-heat");
-    win.meta.replaceChildren(details,heatLegend(low,high,precision));
+    showHeatLegend(win,low,high,precision);
   }
   const {scrollLeft,scrollTop} = win.content;
   win.content.replaceChildren(table);
   win.content.scrollTo(scrollLeft,scrollTop);
 }
+function showHeatLegend(win,low,high,precision) {
+  const details=element("span","map-meta",win.meta.textContent);
+  details.title=details.textContent;
+  win.meta.classList.add("has-heat");
+  win.meta.replaceChildren(details,heatLegend(low,high,precision));
+}
 function showMap(i) {
   const map=state.maps[i];
   const name=title(map);
-  const width=Math.min(830,95+map.cols*72), height=Math.min(560,102+map.rows*25);
+  const width=Math.min(830,95+map.cols*72), height=Math.min(560,135+map.rows*25);
   if (state.comparison && state.differences[i] === true) {
     const primary=createWindow(i,"Primary · "+name,width,height);
     const reference=createWindow("reference:"+i,"Comparison · "+name,width,height);
@@ -443,8 +501,112 @@ function clearComparison() {
 function acceptReplacement() {
   return !state.history.length || state.demo || confirm("Discard edits to the open binary?");
 }
+function acceptMapReplacement() {
+  return !state.mapsDirty || confirm("Discard unsaved map definitions?");
+}
+function setBase(value) {
+  const base=address(value);
+  state.base=Number.isSafeInteger(base) && base>=0 && base<=0xffffffff ? base : 0;
+  $("base").value="0x"+hex(state.base);
+}
+
+let editingMap=null;
+function openMapEditor(index=null) {
+  const map=state.maps[index];
+  const values=map?.value;
+  const codec=map?.data;
+  const form=$("map-form");
+  editingMap=index;
+  $("map-editor-title").textContent=map ? "Edit map definition" : "Add map definition";
+  const fields={
+    name:map ? title(map) : "",address:map?.address ?? "0x"+hex(state.base),
+    folder:state.categories.get(map?.categories?.[0]) ?? "",cols:map?.cols ?? 1,rows:map?.rows ?? 1,
+    type:codec ? (codec.float ? "f" : codec.signed ? "s" : "u")+codec.bits : "u16",
+    endian:codec?.endian || "little",layout:map?.inverse ? "columns" : "rows",units:values?.units || "",
+    factor:values?.conversion?.factor ?? 1,offset:values?.conversion?.offset ?? 0,
+    precision:Math.min(12,Math.max(0,values?.precision ?? 2))
+  };
+  for (const [key,value] of Object.entries(fields)) form.elements.namedItem(key).value=value;
+  form.elements.namedItem("reciprocal").checked=Boolean(values?.conversion?.reciprocal);
+  const folders=Array.from(new Set(state.categories.values()),name=>{
+    const option=element("option");
+    option.value=name;
+    return option;
+  });
+  $("map-folder-options").replaceChildren(...folders);
+  $("map-form-error").hidden=true;
+  $("map-editor").showModal();
+  form.elements.namedItem("name").focus();
+}
+function removeMap(index) {
+  const map=state.maps[index];
+  if (!map || !confirm("Remove “"+title(map)+"” from the map list?")) return;
+  closeWindow(index);
+  if (windows.has("reference:"+index)) closeWindow("reference:"+index);
+  state.maps[index]=null;
+  state.mapsDirty=true;
+  updateWindows();
+  status("Removed "+title(map));
+}
+function saveMapDefinition(event) {
+  event.preventDefault();
+  const data=new FormData(event.currentTarget);
+  const name=data.get("name").trim(), folder=data.get("folder").trim();
+  const start=address("0x"+data.get("address").trim().replace(/^0x/i,""));
+  const rows=Number(data.get("rows")), cols=Number(data.get("cols"));
+  const type=data.get("type"), bits=Number(type.slice(1));
+  const factor=Number(data.get("factor")), offset=Number(data.get("offset")), precision=Number(data.get("precision"));
+  const error=$("map-form-error");
+  let message="";
+  if (!name) message="Enter a map name.";
+  else if (!Number.isSafeInteger(start) || start<0 || start+rows*cols*bits/8>0x100000000) {
+    message="The map must fit within the 32-bit address range.";
+  } else if (!Number.isSafeInteger(rows) || !Number.isSafeInteger(cols) ||
+             cols<1 || cols>1024 || rows<1 || rows*cols>50000) {
+    message="Choose at least one row and column, with no more than 1,024 columns and 50,000 cells.";
+  } else if (!Number.isFinite(factor) || !Number.isFinite(offset) || !Number.isInteger(precision) ||
+             precision<0 || precision>12) {
+    message="Enter a finite factor and offset and between 0 and 12 decimal places.";
+  }
+  if (message) {error.textContent=message;error.hidden=false;return;}
+
+  const index=editingMap ?? state.maps.length;
+  const old=state.maps[index];
+  let categories=old?.categories || [];
+  if (folder!==(state.categories.get(categories[0]) || "")) {
+    let folderId=Array.from(state.categories.entries()).find(([,label])=>label===folder)?.[0];
+    if (folder && folderId===undefined) {
+      folderId=0;
+      while (state.categories.has(folderId)) folderId++;
+      state.categories.set(folderId,folder);
+    }
+    categories=folder ? [folderId] : [];
+  }
+  const value={...old?.value,units:data.get("units").trim(),precision,
+    conversion:{factor,offset,reciprocal:data.has("reciprocal")}};
+  state.maps[index]={...old,description:name,address:"0x"+hex(start),rows,cols,categories,
+    shape:rows===1 && cols===1 ? "value" : rows===1 || cols===1 ? "1d" : "2d",
+    inverse:data.get("layout")==="columns",data:{bits,endian:data.get("endian"),
+      signed:type.startsWith("s"),float:type.startsWith("f")},value};
+  state.pack=state.pack || "Untitled maps";
+  state.mapsDirty=true;
+  $("map-editor").close();
+  updateWindows();
+  if (old) {
+    const primary=windows.get(index), reference=windows.get("reference:"+index);
+    if (primary) {
+      primary.label.textContent=reference ? "Primary · "+name : name;
+      if (!reference) {
+        const [x,y,w,h]=windowBounds(primary);
+        bounds(primary,x,y,Math.max(w,titleWidth(primary)),h);
+      }
+    }
+    if (reference) reference.label.textContent="Comparison · "+name;
+  } else showMap(index);
+  status((old ? "Updated " : "Added ")+name);
+}
 function demo() {
-  if (!acceptReplacement()) return;
+  if (!acceptReplacement() || !acceptMapReplacement()) return;
   for (const key of Array.from(windows.keys())) closeWindow(key);
   const data={bits:16,endian:"little"};
   const value={units:"%",precision:1,conversion:{factor:.1,offset:0}};
@@ -460,6 +622,7 @@ function demo() {
   state.comparison=null;
   state.differences=[];
   state.demo=true;
+  state.mapsDirty=false;
   state.bin="Synthetic ROM";
   state.pack="Demo pack";
   state.categories=new Map([[1,"Examples"]]);
@@ -477,33 +640,42 @@ function demo() {
 function receive(type,a,b) {
   if (type === "theme") {
     applyTheme(a);
+    for (const win of windows.values()) win.plotRedraw?.();
     return;
   }
   if (type === "pack") {
+    if (!b.objects.every(map=>map && typeof map==="object" &&
+        (!map.categories || Array.isArray(map.categories))) ||
+        !b.categories.every(category=>category && typeof category.name==="string")) {
+      status("This file contains invalid map definitions.");
+      return;
+    }
     dropMapWindows();
     if (state.demo) {
       closeWindow("hex");
       Object.assign(state,{rom:null,original:null,bin:"",history:[],demo:false});
     }
     state.pack=a;
-    state.maps=b.objects;
+    state.maps=b.objects.slice();
+    state.mapsDirty=false;
+    setBase(b.binaryBase);
     state.categories=new Map(b.categories.map(category=>[category.id,category.name]));
     collapsedFolders.clear();
     $("search").value="";
-    refreshComparison();
-    status("Imported "+state.maps.length.toLocaleString()+" maps from "+a);
+    updateWindows();
+    status("Imported "+state.maps.length.toLocaleString()+" maps · Binary Base 0x"+hex(state.base));
   } else if (type === "binary") {
     if (state.demo) {
       dropMapWindows();
       Object.assign(state,{maps:[],categories:new Map(),pack:"",demo:false});
+      state.mapsDirty=false;
+      setBase(0);
     }
     state.rom=Uint8Array.from(atob(b),char=>char.charCodeAt(0));
     state.original=state.rom.slice();
     state.bin=a;
     state.history=[];
-    state.base=0;
     clearComparison();
-    $("base").value="0x0";
     status("Opened "+a);
     updateWindows();
   } else if (type === "comparison") {
@@ -511,6 +683,10 @@ function receive(type,a,b) {
     state.comparison={name:a,bytes:Uint8Array.from(atob(b),char=>char.charCodeAt(0))};
     updateWindows();
     status("Comparing against "+a+" at the same binary base");
+  } else if (type === "mapsSaved") {
+    state.pack=a;
+    state.mapsDirty=false;
+    status("Saved "+a);
   } else {
     status(a);
     if (type === "error") alert(a);
@@ -522,8 +698,17 @@ function applyTheme(theme) {
   document.documentElement.dataset.theme=theme === "light" ? "light" : "dark";
 }
 applyTheme(window.mapbenchTheme);
-$("bin").onclick=()=>{if(acceptReplacement()) native("openBIN");};
-$("kp").onclick=()=>native("openKP");
+$("bin").onclick=()=>{if(acceptReplacement() && (!state.demo || acceptMapReplacement())) native("openBIN");};
+$("kp").onclick=()=>{if(acceptMapReplacement()) native("openKP");};
+$("new-map").onclick=()=>openMapEditor();
+$("cancel-map").onclick=()=>$("map-editor").close();
+$("map-form").onsubmit=saveMapDefinition;
+$("save-maps").onclick=()=>{
+  const document={format:"mapbench-map-list-1",binaryBase:"0x"+hex(state.base),
+    objects:state.maps.filter(Boolean),categories:Array.from(state.categories,([id,name])=>({id,name}))};
+  const name=state.pack.replace(/\.(kp|json)$/i,"")+".json";
+  native("saveMaps",{name,data:JSON.stringify(document,null,2)});
+};
 $("compare").onclick=()=>native("openComparison");
 $("clear-compare").onclick=()=>{
   clearComparison();
@@ -543,8 +728,7 @@ $("base-form").onsubmit=event=>{
     status("Binary range exceeds the 32-bit map address space.");
     return;
   }
-  state.base=base;
-  $("base").value="0x"+hex(base);
+  setBase(base);
   updateWindows();
   status("Binary covers 0x"+hex(base)+"–0x"+hex(base+state.rom.length-1));
 };
