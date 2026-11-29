@@ -3,7 +3,8 @@ Apple silicon Mac
 
 Unzip the archive and open Mapbench.app. The app runs locally.
 Choose Demo to open two sample tables, or use Import .kp to load
-a WinOLS map pack and Open Binary to load its matching .bin or .rom.
+a WinOLS map pack and Open Binary to load its matching raw ECU dump.
+Open Binary accepts any file extension, including files with none.
 
 Click a map in the sidebar to open its table. Drag a table by its title
 bar, resize it from the lower-right corner, or choose Tile Windows.
