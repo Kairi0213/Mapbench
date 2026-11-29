@@ -40,9 +40,11 @@ side by side. Clear restores the full map list.
 
 File > Export Patch creates an .mbpatch from the original binary and
 either the current edits or the loaded comparison binary. Enter the
-exact SW number. File > Apply Patch verifies the file size, embedded SW
+exact SW number and check the changed tables to include. A patch carries
+only changed cell bytes from the selected tables. File > Apply Patch verifies the file size, embedded SW
 number and expected bytes before applying all changes to the open
-binary. If the SW number is absent, the exact source file is required.
+binary. If the SW number is absent, Mapbench verifies the exact source
+using the original bytes from when you opened the target.
 Undo reverses a patch in one step. Export Binary saves the result.
 
 A KP pack defines map addresses, dimensions, and scaling. Choose the

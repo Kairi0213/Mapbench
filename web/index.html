@@ -119,6 +119,8 @@
       </select></label>
     </div>
     <p class="patch-help">The open binary’s original bytes are the starting point. If its SW number is absent from the file, the patch requires an exact source match.</p>
+    <fieldset id="patch-table-list"><legend>Include changed tables</legend><div id="patch-tables"></div></fieldset>
+    <p class="patch-help">Patches include changed cell bytes from checked tables.</p>
     <p id="patch-error" role="alert" hidden></p>
     <div class="map-editor-actions">
       <button id="cancel-patch" type="button">Cancel</button><button id="save-patch" class="primary">Export…</button>

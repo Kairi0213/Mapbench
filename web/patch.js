@@ -131,13 +131,13 @@ async function parsePatch(bytes) {
   return {software,id,anchors,fingerprint:bytes.subarray(20,52),sourceSize,ranges,changed};
 }
 
-async function verifyPatch(patch,target) {
+async function verifyPatch(patch,target,original=target) {
   if (target.length!==patch.sourceSize) throw Error("The binary size differs from the patch source.");
   if (patch.anchors.length) {
     if (!patch.anchors.every(offset=>softwareAt(target,patch.id,offset))) {
       throw Error("SW number mismatch. This patch requires "+patch.software+".");
     }
-  } else if (!bytesEqual(await patchDigest(target),patch.fingerprint)) {
+  } else if (!bytesEqual(await patchDigest(original),patch.fingerprint)) {
     throw Error("The SW number could not be verified in this file. This patch requires the exact source binary.");
   }
   for (const {start,before} of patch.ranges) {

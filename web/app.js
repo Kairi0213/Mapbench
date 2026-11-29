@@ -965,6 +965,44 @@ function demo() {
   tile();
   status("Demo loaded · Double-click a cell and press Return to apply");
 }
+function patchResult(source) {
+  return source==="comparison" ? state.comparison?.bytes : state.rom;
+}
+function changedPatchTables(result) {
+  const tables=new Map();
+  if (!result || result.length!==state.original?.length) return tables;
+  for (const [index,map] of state.maps.entries()) {
+    if (!map || map.candidate) continue;
+    const codec=storage(map.data);
+    if (!codec) continue;
+    const start=address(map.address)-state.base, length=map.cols*map.rows*codec.width;
+    if (compareBytes(state.original,result,start,length)===true) tables.set(index,{map,start,length});
+  }
+  return tables;
+}
+function refreshPatchTables() {
+  const source=$("patch-form").elements.namedItem("result").value;
+  const result=patchResult(source);
+  const list=$("patch-tables");
+  const tables=changedPatchTables(result);
+  list.replaceChildren();
+  for (const [index,{map}] of tables) {
+    const entry=element("label"), check=element("input");
+    check.type="checkbox";
+    check.name="table";
+    check.value=index;
+    entry.append(check,element("span",null,title(map)),element("small",null,map.address));
+    list.append(entry);
+  }
+  if (!tables.size) {
+    const message=!state.maps.some(map=>map && !map.candidate) ? "Import or add map definitions first."
+      : result?.length!==state.original?.length ? "The source and result must be the same size."
+      : "No changed table cells at the current Binary Base.";
+    list.append(element("p","patch-help",message));
+  }
+  $("save-patch").disabled=true;
+  $("patch-error").hidden=true;
+}
 function openPatchEditor() {
   if (!state.original || state.demo) {alert("Open a binary to create a patch.");return;}
   const editor=$("patch-editor");
@@ -972,7 +1010,7 @@ function openPatchEditor() {
   const result=$("patch-form").elements.namedItem("result");
   result.querySelector('[value="comparison"]').disabled=!state.comparison;
   result.value=state.comparison && !state.history.length ? "comparison" : "edited";
-  $("patch-error").hidden=true;
+  refreshPatchTables();
   editor.showModal();
 }
 async function savePatch(event) {
@@ -982,9 +1020,14 @@ async function savePatch(event) {
   submit.disabled=true;
   error.hidden=true;
   try {
-    const result=fields.get("result")==="comparison" ? state.comparison?.bytes : state.rom;
+    const result=patchResult(fields.get("result"));
     if (!state.original || !result) throw Error("Open the source and result binaries first.");
-    const patch=await buildPatch(state.original,result.slice(),fields.get("software").trim());
+    const tables=changedPatchTables(result);
+    const selection=fields.getAll("table").map(index=>tables.get(Number(index))).filter(Boolean);
+    if (!selection.length) throw Error("Select at least one changed table.");
+    const masked=state.original.slice();
+    for (const {start,length} of selection) masked.set(result.subarray(start,start+length),start);
+    const patch=await buildPatch(state.original,masked,fields.get("software").trim());
     $("patch-editor").close();
     status(patch.embedded ? "Patch checks embedded SW "+patch.software : "Patch requires the exact source binary");
     native("savePatch",{name:patch.software.replace(/\s+/g,"-")+".mbpatch",data:toBase64(patch.bytes)});
@@ -992,7 +1035,7 @@ async function savePatch(event) {
     error.textContent=failure.message;
     error.hidden=false;
   } finally {
-    submit.disabled=false;
+    submit.disabled=!$("patch-tables").querySelector("input:checked");
   }
 }
 async function applyPatchFile(name,data) {
@@ -1001,7 +1044,7 @@ async function applyPatchFile(name,data) {
   const snapshot=original.slice();
   try {
     const patch=await parsePatch(Uint8Array.from(atob(data),char=>char.charCodeAt(0)));
-    await verifyPatch(patch,snapshot);
+    await verifyPatch(patch,snapshot,state.original);
     if (state.rom!==original || !bytesEqual(state.rom,snapshot)) {
       throw Error("The open binary changed during patch verification. Try again.");
     }
@@ -1095,6 +1138,10 @@ $("scan-tables").onclick=scanForUnknownTables;
 $("cancel-map").onclick=()=>$("map-editor").close();
 $("map-form").onsubmit=saveMapDefinition;
 $("patch-form").onsubmit=savePatch;
+$("patch-form").elements.namedItem("result").onchange=refreshPatchTables;
+$("patch-tables").onchange=()=>{
+  $("save-patch").disabled=!$("patch-tables").querySelector("input:checked");
+};
 $("cancel-patch").onclick=()=>$("patch-editor").close();
 $("save-maps").onclick=()=>{
   const document={format:"mapbench-map-list-1",binaryBase:"0x"+hex(state.base),
