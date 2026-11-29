@@ -1,0 +1,359 @@
+"use strict";
+const $ = id => document.getElementById(id);
+const desk = $("desk");
+const windows = new Map();
+const state = {maps:[], categories:new Map(), rom:null, original:null, history:[], pack:"", bin:"", demo:false};
+let sequence = 0;
+
+function element(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+function button(text, title, action) {
+  const node = element("button",null,text);
+  node.title = title;
+  node.setAttribute("aria-label",title);
+  node.onclick = action;
+  return node;
+}
+function native(command, extra = {}) {
+  window.webkit.messageHandlers.desktop.postMessage({command,...extra});
+}
+function status(text) { $("status").textContent = text; $("status").title = text; }
+function hex(n,pad=0) { return n.toString(16).toUpperCase().padStart(pad,"0"); }
+function title(map) { return map.description || map.id || "Map at " + map.address; }
+function format(value, precision = 0) {
+  return Number.isFinite(value) ? value.toFixed(Math.min(12,Math.max(0,precision))) : "—";
+}
+function refresh() {
+  const query = $("search").value.trim().toLowerCase();
+  const list = document.createDocumentFragment();
+  let matches = 0;
+  for (const [i,map] of state.maps.entries()) {
+    const category = (map.categories || []).map(id => state.categories.get(id)).filter(Boolean).join(" / ");
+    if (!([title(map),map.id,map.address,category].join(" ").toLowerCase().includes(query))) continue;
+    matches++;
+    if (matches > 600) continue;
+    const item = button("",title(map),() => showMap(i));
+    item.className = "map";
+    item.setAttribute("aria-pressed",windows.has(i));
+    item.append(element("strong",null,title(map)),
+      element("small",null,[map.address,map.cols+" × "+map.rows,category || map.id].filter(Boolean).join(" · ")));
+    list.append(item);
+  }
+  if (!matches || matches > 600) list.append(element("p","list-note",
+    matches ? "Showing the first 600 matches. Search to narrow the list." : (state.pack ? "No matching maps." : "No map pack loaded.")));
+  $("list").replaceChildren(list);
+  $("count").textContent = matches + " / " + state.maps.length;
+  $("files").textContent = [state.bin || "No binary",state.pack || "No pack",
+    state.history.length ? state.history.length+" edits" : ""].filter(Boolean).join("  ·  ");
+  $("undo").disabled = !state.history.length;
+  $("export").disabled = !state.rom || state.demo;
+  $("hex").disabled = !state.rom;
+  $("tile").disabled = !windows.size;
+  desk.querySelector(".empty").hidden = windows.size > 0;
+}
+function focus(win) {
+  for (const item of windows.values()) item.root.classList.toggle("active",item === win);
+  win.root.style.zIndex = ++sequence;
+}
+function bounds(win, x, y, w, h) {
+  w = Math.min(desk.clientWidth, Math.max(230,w));
+  h = Math.min(desk.clientHeight, Math.max(110,h));
+  x = Math.min(Math.max(0,x),Math.max(0,desk.clientWidth-w));
+  y = Math.min(Math.max(0,y),Math.max(0,desk.clientHeight-h));
+  Object.assign(win.root.style,{left:x+"px",top:y+"px",width:w+"px",height:h+"px"});
+}
+function tile() {
+  const count = windows.size;
+  if (!count) return;
+  const cols = Math.min(Math.max(1,Math.floor(desk.clientWidth/240)), Math.ceil(Math.sqrt(count)));
+  const rows = Math.ceil(count/cols);
+  const w = Math.floor(desk.clientWidth/cols), h = Math.floor(desk.clientHeight/rows);
+  let i=0;
+  for (const win of windows.values()) {
+    bounds(win,(i%cols)*w+4,Math.floor(i/cols)*h+4,w-8,h-8);
+    i++;
+  }
+  if (h < 118) status("Workspace is too short to fit all open windows without overlap.");
+}
+function drag(handle,win,resize) {
+  handle.addEventListener("pointerdown", event => {
+    if (event.button !== 0 || event.target.closest("button")) return;
+    event.preventDefault();
+    focus(win);
+    handle.setPointerCapture(event.pointerId);
+    const {offsetLeft:x,offsetTop:y,offsetWidth:w,offsetHeight:h} = win.root;
+    const startX=event.clientX, startY=event.clientY;
+    handle.onpointermove = e => {
+      const dx=e.clientX-startX, dy=e.clientY-startY;
+      if (resize) bounds(win,x,y,Math.min(w+dx,desk.clientWidth-x),Math.min(h+dy,desk.clientHeight-y));
+      else bounds(win,x+dx,y+dy,w,h);
+    };
+    handle.onlostpointercapture = () => {handle.onpointermove=null;};
+  });
+}
+function closeWindow(key) {
+  windows.get(key)?.root.remove();
+  windows.delete(key);
+  refresh();
+}
+function createWindow(key,label,width,height) {
+  const existing = windows.get(key);
+  if (existing) { focus(existing); return existing; }
+  const root = element("article","frame"), bar = element("div","title");
+  const meta = element("div","meta"), content = element("div","scroll");
+  const grip = element("div","grip");
+  const win = {root,meta,content};
+  let restore = null;
+  bar.append(element("strong",null,label),button("□","Maximize or restore",() => {
+    if (restore) { bounds(win,...restore); restore=null; }
+    else {
+      restore=[root.offsetLeft,root.offsetTop,root.offsetWidth,root.offsetHeight];
+      bounds(win,0,0,desk.clientWidth,desk.clientHeight);
+    }
+  }),button("×","Close window",() => closeWindow(key)));
+  root.append(bar,meta,content,grip);
+  root.addEventListener("pointerdown",() => focus(win));
+  desk.append(root);
+  const shift = 16 + (windows.size % 10) * 28;
+  bounds(win,shift,shift,width,height);
+  windows.set(key,win);
+  drag(bar,win,false);
+  drag(grip,win,true);
+  focus(win);
+  refresh();
+  return win;
+}
+function updateWindows() {
+  for (const [key,win] of windows) {
+    if (key === "hex") win.render();
+    else drawMap(win,state.maps[key]);
+  }
+  refresh();
+}
+function editCell(cell, map, offset, value) {
+  if (cell.firstElementChild) return;
+  const input = element("input");
+  input.type = "text";
+  input.inputMode = "decimal";
+  input.setAttribute("aria-label","Cell value");
+  input.value = Number.isFinite(value) ? Number(value.toPrecision(12)) : "";
+  let closed = false;
+  function finish(commit) {
+    if (closed) return;
+    closed = true;
+    const rawInput = input.value.trim();
+    if (commit) {
+      try {
+        if (!rawInput || !Number.isFinite(Number(rawInput))) throw Error("Enter a finite numeric value.");
+        const bytes = encode(Number(rawInput),map.data,map.value?.conversion);
+        const previous = state.rom.slice(offset,offset+bytes.length);
+        if (bytes.some((byte,i) => byte !== previous[i])) {
+          state.rom.set(bytes,offset);
+          state.history.push({offset,previous});
+          status("Updated "+title(map)+" at 0x"+hex(offset));
+        }
+      } catch (error) { status(error.message); }
+    }
+    updateWindows();
+  }
+  input.onblur = () => finish(false);
+  input.onkeydown = event => {
+    if (event.key === "Enter" || event.key === "Escape") {
+      event.preventDefault();
+      finish(event.key === "Enter");
+    }
+  };
+  cell.replaceChildren(input);
+  input.focus();
+  input.select();
+}
+function drawMap(win,map) {
+  const {cols,rows} = map;
+  const base = address(map.address);
+  const codec = storage(map.data);
+  const precision = map.value?.precision;
+  const layoutOK = !map.inverse && Number.isSafeInteger(rows) && Number.isSafeInteger(cols) &&
+    rows > 0 && cols > 0 && rows*cols <= 50000 && cols <= 1024;
+  const valid = layoutOK && state.rom && codec && Number.isSafeInteger(base) &&
+    base >= 0 && base+rows*cols*codec.width <= state.rom.length;
+  const note = !state.rom ? "Open matching binary to see values"
+    : !valid ? "Map exceeds binary bounds or uses an unsupported layout"
+    : "Double-click a cell to edit · Return to apply";
+  win.meta.textContent = [map.address,cols+" × "+rows,map.value?.units,note].filter(Boolean).join("  ·  ");
+  if (!layoutOK || !codec) {
+    win.content.replaceChildren(element("p","list-note","This map uses an unsupported layout or cell encoding."));
+    return;
+  }
+  const table = element("table");
+  const head = table.createTHead().insertRow();
+  const xs=axisPoints(map.x,cols,state.rom), ys=axisPoints(map.y,rows,state.rom);
+  const axisUnits = [map.y?.value?.units,map.x?.value?.units].filter(Boolean).join(" / ");
+  head.append(element("th",null,axisUnits || "Y / X"));
+  for (let c=0; c<cols; c++) head.append(element("th",null,format(xs[c],map.x?.value?.precision)));
+  const body = table.createTBody();
+  for (let r=0; r<rows; r++) {
+    const row=body.insertRow();
+    row.append(element("th",null,format(ys[r],map.y?.value?.precision)));
+    for (let c=0; c<cols; c++) {
+      const offset=base+(r*cols+c)*codec.width;
+      const raw=valid ? readRaw(state.rom,offset,codec) : NaN;
+      const value=scaled(raw,map.value?.conversion);
+      const cell=row.insertCell();
+      cell.textContent = format(value,precision);
+      if (!valid || !Number.isFinite(value)) continue;
+      cell.className = "editable";
+      cell.tabIndex = 0;
+      const changed = state.rom.subarray(offset,offset+codec.width)
+        .some((byte,i) => byte !== state.original[offset+i]);
+      cell.classList.toggle("changed",changed);
+      cell.title = "0x"+hex(offset)+" · raw "+raw;
+      cell.ondblclick = () => editCell(cell,map,offset,value);
+      cell.onkeydown = e => {
+        if (e.key === "Enter" && e.target === cell) editCell(cell,map,offset,value);
+      };
+    }
+  }
+  const {scrollLeft,scrollTop} = win.content;
+  win.content.replaceChildren(table);
+  win.content.scrollTo(scrollLeft,scrollTop);
+}
+function showMap(i) {
+  const map=state.maps[i];
+  if (windows.has(i)) {focus(windows.get(i));return;}
+  const win=createWindow(i,title(map),Math.min(830,95+map.cols*72),Math.min(560,102+map.rows*25));
+  drawMap(win,map);
+}
+function showHex() {
+  if (windows.has("hex")) {focus(windows.get("hex"));return;}
+  const win=createWindow("hex","Binary hex view",690,490);
+  const form=element("form","hex-controls"), input=element("input"), label=element("label",null,"Address (hex)");
+  input.id="hex-address";
+  label.htmlFor=input.id;
+  input.value="0";
+  const go=element("button",null,"Go");
+  const pre=element("pre","hex-content");
+  const previous=button("‹","Previous 256 bytes",()=>jump(-256));
+  const next=button("›","Next 256 bytes",()=>jump(256));
+  previous.type=next.type="button";
+  form.append(label,input,go,previous,next);
+  win.content.append(form,pre);
+  let start=0;
+  function jump(delta) {
+    start=Math.min(Math.floor((state.rom.length-1)/16)*16,Math.max(0,start+delta));
+    input.value=hex(start);
+    win.render();
+  }
+  form.onsubmit=e=>{
+    e.preventDefault();
+    const offset=address("0x"+input.value.trim().replace(/^0x/i,""));
+    if (!Number.isSafeInteger(offset) || offset>=state.rom.length) {status("Address is outside the binary.");return;}
+    start=offset;
+    jump(0);
+  };
+  win.render=()=>{
+    start=Math.min(start,state.rom.length-1);
+    const lines=[];
+    for(let offset=start;offset<Math.min(start+256,state.rom.length);offset+=16){
+      const bytes=Array.from(state.rom.subarray(offset,offset+16));
+      lines.push(hex(offset,8)+"  "+bytes.map(v=>hex(v,2)).join(" ").padEnd(47)+"  "+
+        bytes.map(v=>v>=32&&v<=126?String.fromCharCode(v):".").join(""));
+    }
+    pre.textContent=lines.join("\n");
+    win.meta.textContent=state.bin+"  ·  "+state.rom.length.toLocaleString()+" bytes";
+    previous.disabled=start===0;
+    next.disabled=start+256>=state.rom.length;
+  };
+  win.render();
+}
+function dropMapWindows() {
+  for (const key of Array.from(windows.keys())) if (key !== "hex") closeWindow(key);
+}
+function acceptReplacement() {
+  return !state.history.length || state.demo || confirm("Discard edits to the open binary?");
+}
+function demo() {
+  if (!acceptReplacement()) return;
+  for (const key of Array.from(windows.keys())) closeWindow(key);
+  const data={bits:16,endian:"little"};
+  const value={units:"%",precision:1,conversion:{factor:.1,offset:0}};
+  const rpm={source:"editable",values:[1000,1500,2000,2500,3000,3500,4000,4500],value:{units:"rpm"}};
+  const load={source:"editable",values:[10,20,30,40,50,60],value:{units:"load %"}};
+  state.rom=new Uint8Array(512);
+  const view=new DataView(state.rom.buffer);
+  for(let i=0;i<48;i++) view.setUint16(32+i*2,110+Math.floor(i/8)*64+(i%8)*31,true);
+  for(let i=0;i<8;i++) view.setUint16(192+i*2,420+i*42,true);
+  state.original=state.rom.slice();
+  state.history=[];
+  state.demo=true;
+  state.bin="Synthetic ROM";
+  state.pack="Demo pack";
+  state.categories=new Map([[1,"Examples"]]);
+  state.maps=[
+    {id:"demo_grid",description:"Load × speed",address:"0x20",rows:6,cols:8,data,value,x:rpm,y:load,categories:[1]},
+    {id:"demo_curve",description:"Speed curve",address:"0xC0",rows:1,cols:8,data,value,x:rpm,categories:[1]}
+  ];
+  $("search").value="";
+  showMap(0);
+  showMap(1);
+  tile();
+  status("Demo loaded · Double-click a cell and press Return to apply");
+}
+function receive(type,a,b) {
+  if (type === "pack") {
+    dropMapWindows();
+    if (state.demo) {
+      closeWindow("hex");
+      Object.assign(state,{rom:null,original:null,bin:"",history:[],demo:false});
+    }
+    state.pack=a;
+    state.maps=b.objects;
+    state.categories=new Map(b.categories.map(category=>[category.id,category.name]));
+    $("search").value="";
+    status("Imported "+state.maps.length.toLocaleString()+" maps from "+a);
+  } else if (type === "binary") {
+    if (state.demo) {
+      dropMapWindows();
+      Object.assign(state,{maps:[],categories:new Map(),pack:"",demo:false});
+    }
+    state.rom=Uint8Array.from(atob(b),char=>char.charCodeAt(0));
+    state.original=state.rom.slice();
+    state.bin=a;
+    state.history=[];
+    status("Opened "+a);
+    updateWindows();
+  } else {
+    status(a);
+    if (type === "error") alert(a);
+  }
+  refresh();
+}
+$("search").oninput=refresh;
+$("bin").onclick=()=>{if(acceptReplacement()) native("openBIN");};
+$("kp").onclick=()=>native("openKP");
+$("demo").onclick=$("start").onclick=demo;
+$("tile").onclick=tile;
+$("hex").onclick=showHex;
+$("undo").onclick=()=>{
+  const edit=state.history.pop();
+  if (!edit) return;
+  state.rom.set(edit.previous,edit.offset);
+  status("Undid edit at 0x"+hex(edit.offset));
+  updateWindows();
+};
+$("export").onclick=()=>{
+  if (!state.rom || state.demo) return;
+  const chunks=[];
+  for(let i=0;i<state.rom.length;i+=16384) chunks.push(String.fromCharCode(...state.rom.subarray(i,i+16384)));
+  native("export",{data:btoa(chunks.join("")),name:state.bin.replace(/\.[^.]+$/,"")+"-edited.bin"});
+};
+window.addEventListener("resize",()=>{
+  for(const win of windows.values()) {
+    const {offsetLeft,offsetTop,offsetWidth,offsetHeight}=win.root;
+    bounds(win,offsetLeft,offsetTop,offsetWidth,offsetHeight);
+  }
+});
+refresh();

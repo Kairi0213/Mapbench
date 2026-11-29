@@ -1,0 +1,11 @@
+dist/
+.build/
+DerivedData/
+.DS_Store
+xcuserdata/
+*.xcuserstate
+*.mobileprovision
+*.p12
+*.a
+*.exe
+node_modules/

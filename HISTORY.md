@@ -1,0 +1,5 @@
+# Recovered Mapbench release history
+
+Each release commit restores the web workspace available in the saved package. Earlier native hosts were available only as compiled applications. Release dates use the package file timestamps.
+
+- **1.0.0** · macOS release snapshot · 2026-11-29T19:04:02.236Z · macOS host `b692d06df98fd468f3feeac977fc1286afb6ca78f6cfd5b68744fbc4c1a89e38` · converter `01e852e93ded21f164942e64f064d781e43f34cba0b3af7440904a2f81359592`
