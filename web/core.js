@@ -62,5 +62,4 @@ function axisPoints(axis, count, bytes, base = 0) {
   }
   return raw.map(value => scaled(value,axis.value?.conversion));
 }
-
 if (typeof module !== "undefined") module.exports = {address,storage,readRaw,scaled,encode,axisPoints};

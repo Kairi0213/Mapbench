@@ -27,6 +27,24 @@ function title(map) { return map.description || map.id || "Map at " + map.addres
 function format(value, precision = 0) {
   return Number.isFinite(value) ? value.toFixed(Math.min(12,Math.max(0,precision))) : "—";
 }
+const heatStops = [[30,54,104],[21,90,86],[128,71,32]];
+function heatColor(value, low, high) {
+  const span = high-low;
+  const ratio = !span ? 0.5 : Number.isFinite(span) ? (value-low)/span
+    : (value/2-low/2)/(high/2-low/2);
+  const position = Math.max(0,Math.min(1,ratio))*2;
+  const segment = Math.min(1,Math.floor(position));
+  const channels = heatStops[segment].map((start,i) =>
+    Math.round(start+(heatStops[segment+1][i]-start)*(position-segment)));
+  return "rgb("+channels.join(",")+")";
+}
+function heatLegend(low, high, precision) {
+  const legend=element("span","heat-legend");
+  legend.append(element("span",null,format(low,precision)),
+    element("span","heat-scale"),element("span",null,format(high,precision)));
+  legend.title="Heatmap range";
+  return legend;
+}
 function refresh() {
   const query = $("search").value.trim().toLowerCase();
   const list = document.createDocumentFragment();
@@ -173,6 +191,7 @@ function editCell(cell, map, offset, value) {
   input.select();
 }
 function drawMap(win,map) {
+  win.meta.classList.remove("has-heat");
   const {cols,rows} = map;
   const base = address(map.address) - state.base;
   const codec = storage(map.data);
@@ -198,6 +217,8 @@ function drawMap(win,map) {
   head.append(element("th",null,axisUnits || "Y / X"));
   for (let c=0; c<cols; c++) head.append(element("th",null,format(xs[c],map.x?.value?.precision)));
   const body = table.createTBody();
+  const heatCells = [];
+  let low=Infinity, high=-Infinity;
   for (let r=0; r<rows; r++) {
     const row=body.insertRow();
     row.append(element("th",null,format(ys[r],map.y?.value?.precision)));
@@ -209,6 +230,9 @@ function drawMap(win,map) {
       cell.textContent = format(value,precision);
       if (!valid || !Number.isFinite(value)) continue;
       cell.className = "editable";
+      heatCells.push({cell,value});
+      low=Math.min(low,value);
+      high=Math.max(high,value);
       cell.tabIndex = 0;
       const changed = state.rom.subarray(offset,offset+codec.width)
         .some((byte,i) => byte !== state.original[offset+i]);
@@ -219,6 +243,13 @@ function drawMap(win,map) {
         if (e.key === "Enter" && e.target === cell) editCell(cell,map,offset,value);
       };
     }
+  }
+  if (heatCells.length) {
+    for (const {cell,value} of heatCells) cell.style.backgroundColor=heatColor(value,low,high);
+    const details=element("span","map-meta",win.meta.textContent);
+    details.title=details.textContent;
+    win.meta.classList.add("has-heat");
+    win.meta.replaceChildren(details,heatLegend(low,high,precision));
   }
   const {scrollLeft,scrollTop} = win.content;
   win.content.replaceChildren(table);
@@ -233,6 +264,7 @@ function showMap(i) {
 function showHex() {
   if (windows.has("hex")) {focus(windows.get("hex"));return;}
   const win=createWindow("hex","Binary hex view",690,490);
+  win.meta.classList.add("has-heat");
   const form=element("form","hex-controls"), input=element("input"), label=element("label",null,"File offset (hex)");
   input.id="hex-address";
   label.htmlFor=input.id;
@@ -259,14 +291,21 @@ function showHex() {
   };
   win.render=()=>{
     start=Math.min(start,state.rom.length-1);
-    const lines=[];
+    const lines=document.createDocumentFragment();
     for(let offset=start;offset<Math.min(start+256,state.rom.length);offset+=16){
       const bytes=Array.from(state.rom.subarray(offset,offset+16));
-      lines.push(hex(offset,8)+"  "+bytes.map(v=>hex(v,2)).join(" ").padEnd(47)+"  "+
-        bytes.map(v=>v>=32&&v<=126?String.fromCharCode(v):".").join(""));
+      lines.append(hex(offset,8)+"  ");
+      for (const value of bytes) {
+        const byte=element("span","hex-byte",hex(value,2));
+        byte.style.backgroundColor=heatColor(value,0,255);
+        lines.append(byte," ");
+      }
+      lines.append(" ".repeat((16-bytes.length)*3+1)+
+        bytes.map(v=>v>=32&&v<=126?String.fromCharCode(v):".").join("")+"\n");
     }
-    pre.textContent=lines.join("\n");
-    win.meta.textContent=state.bin+"  ·  "+state.rom.length.toLocaleString()+" bytes";
+    pre.replaceChildren(lines);
+    win.meta.replaceChildren(element("span","map-meta",state.bin+"  ·  "+state.rom.length.toLocaleString()+" bytes"),
+      heatLegend(0,255,0));
     previous.disabled=start===0;
     next.disabled=start+256>=state.rom.length;
   };
