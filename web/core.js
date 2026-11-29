@@ -29,26 +29,28 @@ function scaled(raw, conversion) {
   return conversion.offset + conversion.factor * (conversion.reciprocal ? 1 / raw : raw);
 }
 
-function encode(value, data, conversion) {
-  const codec = storage(data);
+function unscale(value,conversion) {
   const {factor, offset, reciprocal} = conversion || {factor:1,offset:0};
   const raw = reciprocal ? factor / (value - offset) : (value - offset) / factor;
-  if (!codec || factor === 0 || (reciprocal && raw === 0) || !Number.isFinite(raw)) {
+  if (factor === 0 || (reciprocal && raw === 0) || !Number.isFinite(raw)) {
     throw Error("This value cannot be represented by the map.");
   }
+  return raw;
+}
+function encode(value, data, conversion) {
+  const codec = storage(data);
+  if (!codec) throw Error("Unsupported data encoding.");
+  const raw=unscale(value,conversion);
   const bytes = new Uint8Array(codec.width);
   const view = new DataView(bytes.buffer);
   const stored = data.float ? Math.fround(raw) : Math.round(raw);
   view["set" + codec.method](0, stored, codec.little);
-  if (!Number.isFinite(stored) || (reciprocal && stored === 0) ||
+  if (!Number.isFinite(stored) || (conversion?.reciprocal && stored === 0) ||
       readRaw(bytes, 0, codec) !== stored) throw Error("Value exceeds the range of this map’s data type.");
   return bytes;
 }
 
-function axisPoints(axis, count, bytes, base = 0) {
-  if (!axis || axis.source === "ordinal") return Array.from({length:count}, (_,i) => i+1);
-  if (axis.source === "editable") return axis.values || [];
-  if (axis.source !== "image" || !bytes) return [];
+function rawAxisPoints(axis,count,bytes,base) {
   const codec = storage(axis.data);
   if (!codec) return [];
   const raw = Array.from({length:count}, (_,i) =>
@@ -64,7 +66,41 @@ function axisPoints(axis, count, bytes, base = 0) {
       raw.reverse();
       break;
   }
-  return raw.map(value => scaled(value,axis.value?.conversion));
+  return raw;
+}
+
+function axisPoints(axis, count, bytes, base = 0) {
+  if (!axis || axis.source === "ordinal") return Array.from({length:count}, (_,i) => i+1);
+  if (axis.source === "editable") return axis.values || [];
+  if (axis.source !== "image" || !bytes) return [];
+  return rawAxisPoints(axis,count,bytes,base).map(value=>scaled(value,axis.value?.conversion));
+}
+
+function encodeAxisEdit(axis,count,index,value,bytes,base) {
+  const codec=storage(axis.data);
+  const start=address(axis.address)-base;
+  if (!codec || !bytes || !Number.isSafeInteger(start) || start<0 || start+count*codec.width>bytes.length) {
+    throw Error("The axis is outside the loaded binary.");
+  }
+  const conversion=axis.value?.conversion;
+  const write=(i,data)=>({offset:start+i*codec.width,bytes:data});
+  if (axis.stored!=="add" && axis.stored!=="subtract") {
+    const i=axis.stored==="backwards" ? count-1-index : index;
+    return [write(i,encode(value,axis.data,conversion))];
+  }
+  const raw=unscale(value,conversion);
+  const target=axis.data.float ? Math.fround(raw) : Math.round(raw);
+  if (conversion?.reciprocal && target===0) throw Error("Zero is invalid for reciprocal scaling.");
+  const values=rawAxisPoints(axis,count,bytes,base);
+  const encodeDelta=delta=>encode(delta,axis.data);
+  if (axis.stored==="add") {
+    const edits=[write(index,encodeDelta(target-(values[index-1] ?? 0)))];
+    if (index+1<count) edits.push(write(index+1,encodeDelta(values[index+1]-target)));
+    return edits;
+  }
+  const edits=[write(index,encodeDelta((values[index+1] ?? 2**axis.data.bits)-target))];
+  if (index>0) edits.push(write(index-1,encodeDelta(target-values[index-1])));
+  return edits;
 }
 
 function mapAxes(map) {

@@ -19,6 +19,8 @@ Drag a window by its title bar, resize it
 from the lower-right corner, or choose Tile Windows.
 Double-click a value and press Return to apply the edit. Undo restores
 the previous bytes. Export Binary saves a new binary file.
+Double-click an X or Y header to edit an axis point. Export Binary
+saves binary-backed axis changes. Save Maps saves fixed axis changes.
 
 Add Map creates a definition. Edit and Remove are in the map window.
 The editor has separate Cells, X / Columns, and Y / Rows tabs. A binary

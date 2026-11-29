@@ -292,12 +292,21 @@ function updateWindows() {
   }
   refresh();
 }
-function editCell(cell, map, offset, value) {
+function writeBinaryEdits(edits,message) {
+  const changed=edits.filter(({offset,bytes})=>bytes.some((byte,index)=>byte!==state.rom[offset+index]));
+  if (!changed.length) return;
+  const chunks=changed.map(({offset,bytes})=>({offset,previous:state.rom.slice(offset,offset+bytes.length)}));
+  activeScan=null;
+  for (const edit of changed) state.rom.set(edit.bytes,edit.offset);
+  state.history.push({offset:chunks[0].offset,chunks});
+  status(message);
+}
+function editValue(cell, value, label, apply) {
   if (cell.firstElementChild) return;
   const input = element("input");
   input.type = "text";
   input.inputMode = "decimal";
-  input.setAttribute("aria-label","Cell value");
+  input.setAttribute("aria-label",label);
   input.value = Number.isFinite(value) ? Number(value.toPrecision(12)) : "";
   let closed = false;
   function finish(commit) {
@@ -306,15 +315,9 @@ function editCell(cell, map, offset, value) {
     const rawInput = input.value.trim();
     if (commit) {
       try {
-        if (!rawInput || !Number.isFinite(Number(rawInput))) throw Error("Enter a finite numeric value.");
-        const bytes = encode(Number(rawInput),map.data,map.value?.conversion);
-        const previous = state.rom.slice(offset,offset+bytes.length);
-        if (bytes.some((byte,i) => byte !== previous[i])) {
-          activeScan=null;
-          state.rom.set(bytes,offset);
-          state.history.push({offset,previous});
-          status("Updated "+title(map)+" at file offset 0x"+hex(offset));
-        }
+        const next=signedDecimal(rawInput);
+        if (!Number.isFinite(next)) throw Error("Enter a finite numeric value.");
+        apply(next);
       } catch (error) { status(error.message); }
     }
     updateWindows();
@@ -329,6 +332,14 @@ function editCell(cell, map, offset, value) {
   cell.replaceChildren(input);
   input.focus();
   input.select();
+}
+function bindValueEditor(cell,value,label,apply) {
+  cell.classList.add("editable");
+  cell.tabIndex=0;
+  cell.ondblclick=()=>editValue(cell,value,label,apply);
+  cell.onkeydown=event=>{
+    if (event.key==="Enter" && event.target===cell) editValue(cell,value,label,apply);
+  };
 }
 function drawMap(win,map,reference=false) {
   refreshView(win);
@@ -399,7 +410,7 @@ function drawMap(win,map,reference=false) {
   const head = table.createTHead().insertRow();
   const referenceX=otherRom ? axisPoints(axes.x,cols,otherRom,state.base) : [];
   const referenceY=otherRom ? axisPoints(axes.y,rows,otherRom,state.base) : [];
-  function axisLabel(value, reference, axis, index, count) {
+  function axisLabel(value, other, axis, index, count, key) {
     const precision=axis?.value?.precision;
     const label=element("th",null,format(value,precision));
     const codec=axis?.source==="image" ? storage(axis.data) : null;
@@ -407,22 +418,42 @@ function drawMap(win,map,reference=false) {
     const storedIndex=axis?.stored==="backwards" ? count-1-index : index;
     const details=[];
     if (codec && Number.isSafeInteger(start)) details.push("Axis address 0x"+hex(start+storedIndex*codec.width));
-    if (Number.isFinite(value) && Number.isFinite(reference) && value !== reference) {
+    if (Number.isFinite(value) && Number.isFinite(other) && value !== other) {
       label.classList.add("comparison-difference");
-      details.push("Other binary: "+format(reference,precision));
+      details.push("Other binary: "+format(other,precision));
+    }
+    if (!reference && !map.candidate && Number.isFinite(value) &&
+        (!axis || ["image","editable","ordinal"].includes(axis.source))) {
+      const axisName=key.toUpperCase()+" axis";
+      details.push("Double-click to edit "+axisName);
+      bindValueEditor(label,value,axisName+" value",next=>{
+        if (next===value) return;
+        if (axis?.source==="image") {
+          const edits=encodeAxisEdit(axis,count,index,next,state.rom,state.base);
+          writeBinaryEdits(edits,"Updated "+axisName+" for "+title(map));
+          return;
+        }
+        const values=axisPoints(axis,count,state.rom,state.base).slice();
+        values[index]=next;
+        const precision=Math.max(axis?.value?.precision ?? 0,Number.isInteger(next) ? 0 : 6);
+        state.maps[win.mapIndex]={...map,...axes,[key]:{...axis,source:"editable",values,
+          value:{...axis?.value,precision}},axisOrder:"display"};
+        state.mapsDirty=true;
+        status("Updated "+axisName+" for "+title(map)+" · Save Maps to keep the definition");
+      });
     }
     if (details.length) label.title=details.join(" · ");
     return label;
   }
   const axisUnits = [axes.y,axes.x].map(axis=>axis?.value?.units || axis?.value?.description || "").filter(Boolean).join(" / ");
   head.append(element("th",null,axisUnits || "Y / X"));
-  for (let c=0; c<cols; c++) head.append(axisLabel(xs[c],referenceX[c],axes.x,c,cols));
+  for (let c=0; c<cols; c++) head.append(axisLabel(xs[c],referenceX[c],axes.x,c,cols,"x"));
   const body = table.createTBody();
   const heatCells = [];
   let low=Infinity, high=-Infinity;
   for (let r=0; r<rows; r++) {
     const row=body.insertRow();
-    row.append(axisLabel(ys[r],referenceY[r],axes.y,r,rows));
+    row.append(axisLabel(ys[r],referenceY[r],axes.y,r,rows,"y"));
     for (let c=0; c<cols; c++) {
       const offset=base+mapCellOffset(map,r,c,codec.width);
       const raw=valid ? readRaw(rom,offset,codec) : NaN;
@@ -447,12 +478,10 @@ function drawMap(win,map,reference=false) {
       if (reference) continue;
       cell.classList.toggle("changed",compareBytes(rom,state.original,offset,codec.width));
       if (hexGrid || map.candidate) continue;
-      cell.classList.add("editable");
-      cell.tabIndex = 0;
-      cell.ondblclick = () => editCell(cell,map,offset,value);
-      cell.onkeydown = e => {
-        if (e.key === "Enter" && e.target === cell) editCell(cell,map,offset,value);
-      };
+      bindValueEditor(cell,value,"Cell value",next=>{
+        writeBinaryEdits([{offset,bytes:encode(next,map.data,map.value?.conversion)}],
+          "Updated "+title(map)+" at file offset 0x"+hex(offset));
+      });
     }
   }
   if (heatCells.length) {
