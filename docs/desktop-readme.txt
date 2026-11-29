@@ -2,6 +2,7 @@ MAPBENCH
 Apple silicon Mac
 
 Unzip the archive and open Mapbench.app. The app runs locally.
+Choose Preferences > Appearance to switch between Light and Dark.
 Choose Demo to open two sample tables, or use Import .kp to load
 a WinOLS map pack and Open Binary to load its matching raw ECU dump.
 Open Binary accepts any file extension, including files with none.
