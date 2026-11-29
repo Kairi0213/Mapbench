@@ -3,7 +3,7 @@ const $ = id => document.getElementById(id);
 const desk = $("desk");
 const windows = new Map();
 const collapsedFolders = new Set();
-const state = {maps:[], categories:new Map(), rom:null, original:null, history:[], pack:"", bin:"", demo:false, base:0,
+const state = {maps:[], categories:new Map(), rom:null, original:null, history:[], pack:"", bin:"", base:0,
   comparison:null, differences:[], mapsDirty:false};
 let sequence = 0;
 let activeScan=null;
@@ -111,9 +111,9 @@ function refresh() {
   $("scan-tables").disabled = !state.rom || Boolean(state.comparison) || Boolean(activeScan);
   $("scan-tables").textContent=activeScan ? "Scanning…" : "Recognize Tables";
   $("undo").disabled = !state.history.length;
-  $("export").disabled = !state.rom || state.demo;
+  $("export").disabled = !state.rom;
   $("hex").disabled = !state.rom;
-  $("compare").disabled = !state.rom || state.demo;
+  $("compare").disabled = !state.rom;
   $("clear-compare").hidden = !state.comparison;
   const summary=$("comparison-summary");
   summary.hidden=!state.comparison;
@@ -121,7 +121,7 @@ function refresh() {
     const missing=state.differences.filter(value=>value === null).length;
     summary.textContent="Against "+state.comparison.name+(missing ? " · "+missing+" unavailable at this base" : "");
   }
-  $("base-form").hidden = !state.rom || state.demo;
+  $("base-form").hidden = !state.rom;
   $("tile").disabled = !windows.size;
   desk.querySelector(".empty").hidden = windows.size > 0;
 }
@@ -781,7 +781,7 @@ function clearComparison() {
   }
 }
 function acceptReplacement() {
-  return !state.history.length || state.demo || confirm("Discard edits to the open binary?");
+  return !state.history.length || confirm("Discard edits to the open binary?");
 }
 function acceptMapReplacement() {
   return !state.mapsDirty || confirm("Discard unsaved map definitions?");
@@ -1067,39 +1067,6 @@ function saveMapDefinition(event) {
   } else showMap(index);
   status((old ? "Updated " : "Added ")+name);
 }
-function demo() {
-  if (!acceptReplacement() || !acceptMapReplacement()) return;
-  activeScan=null;
-  for (const key of Array.from(windows.keys())) closeWindow(key);
-  const data={bits:16,endian:"little"};
-  const value={units:"%",precision:1,conversion:{factor:.1,offset:0}};
-  const rpm={source:"editable",values:[1000,1500,2000,2500,3000,3500,4000,4500],value:{units:"rpm"}};
-  const load={source:"editable",values:[10,20,30,40,50,60],value:{units:"load %"}};
-  state.rom=new Uint8Array(512);
-  const view=new DataView(state.rom.buffer);
-  for(let i=0;i<48;i++) view.setUint16(32+i*2,110+Math.floor(i/8)*64+(i%8)*31,true);
-  for(let i=0;i<8;i++) view.setUint16(192+i*2,420+i*42,true);
-  state.original=state.rom.slice();
-  state.history=[];
-  state.base=0;
-  state.comparison=null;
-  state.differences=[];
-  state.demo=true;
-  state.mapsDirty=false;
-  state.bin="Synthetic ROM";
-  state.pack="Demo pack";
-  state.categories=new Map([[1,"Examples"]]);
-  collapsedFolders.clear();
-  state.maps=[
-    {id:"demo_grid",description:"Load × speed",address:"0x20",rows:6,cols:8,data,value,x:rpm,y:load,categories:[1]},
-    {id:"demo_curve",description:"Speed curve",address:"0xC0",rows:1,cols:8,data,value,x:rpm,categories:[1]}
-  ];
-  $("search").value="";
-  showMap(0);
-  showMap(1);
-  tile();
-  status("Demo loaded · Double-click a cell and press Return to apply");
-}
 function patchResult(source) {
   return source==="comparison" ? state.comparison?.bytes : state.rom;
 }
@@ -1143,7 +1110,7 @@ function refreshPatchTables() {
   $("patch-error").hidden=true;
 }
 function openPatchEditor() {
-  if (!state.original || state.demo) {alert("Open a binary to create a patch.");return;}
+  if (!state.original) {alert("Open a binary to create a patch.");return;}
   const editor=$("patch-editor");
   if (editor.open) return;
   const fields=$("patch-form").elements;
@@ -1195,7 +1162,7 @@ async function savePatch(event) {
   }
 }
 async function applyPatchFile(name,data) {
-  if (!state.rom || state.demo) {alert("Open the target binary first.");return;}
+  if (!state.rom) {alert("Open the target binary first.");return;}
   const original=state.rom;
   const snapshot=original.slice();
   try {
@@ -1219,7 +1186,7 @@ async function applyPatchFile(name,data) {
 function receive(type,a,b) {
   if (type==="createPatch") {openPatchEditor();return;}
   if (type==="choosePatch") {
-    if (!state.rom || state.demo) alert("Open the target binary first.");
+    if (!state.rom) alert("Open the target binary first.");
     else native("openPatch");
     return;
   }
@@ -1238,10 +1205,6 @@ function receive(type,a,b) {
     }
     activeScan=null;
     dropMapWindows();
-    if (state.demo) {
-      closeWindow("hex");
-      Object.assign(state,{rom:null,original:null,bin:"",history:[],demo:false});
-    }
     state.pack=a;
     state.maps=b.objects.slice();
     state.mapsDirty=false;
@@ -1254,12 +1217,6 @@ function receive(type,a,b) {
   } else if (type === "binary") {
     activeScan=null;
     discardCandidates();
-    if (state.demo) {
-      dropMapWindows();
-      Object.assign(state,{maps:[],categories:new Map(),pack:"",demo:false});
-      state.mapsDirty=false;
-      setBase(0);
-    }
     state.rom=Uint8Array.from(atob(b),char=>char.charCodeAt(0));
     state.original=state.rom.slice();
     state.bin=a;
@@ -1268,7 +1225,7 @@ function receive(type,a,b) {
     status("Opened "+a);
     updateWindows();
   } else if (type === "comparison") {
-    if (!state.rom || state.demo) return;
+    if (!state.rom) return;
     activeScan=null;
     state.comparison={name:a,bytes:Uint8Array.from(atob(b),char=>char.charCodeAt(0))};
     updateWindows();
@@ -1288,7 +1245,7 @@ function applyTheme(theme) {
   document.documentElement.dataset.theme=theme === "light" ? "light" : "dark";
 }
 applyTheme(window.mapbenchTheme);
-$("bin").onclick=()=>{if(acceptReplacement() && (!state.demo || acceptMapReplacement())) native("openBIN");};
+$("bin").onclick=()=>{if(acceptReplacement()) native("openBIN");};
 $("kp").onclick=()=>{if(acceptMapReplacement()) native("openKP");};
 $("new-map").onclick=()=>openMapEditor();
 $("scan-tables").onclick=scanForUnknownTables;
@@ -1314,7 +1271,7 @@ $("clear-compare").onclick=()=>{
 };
 $("base-form").onsubmit=event=>{
   event.preventDefault();
-  if (!state.rom || state.demo) return;
+  if (!state.rom) return;
   const value=$("base").value.trim().replace(/^0x/i,"");
   if (!/^[0-9a-f]{1,8}$/i.test(value)) {
     status("Enter a hexadecimal binary base, such as 0x70000.");
@@ -1329,7 +1286,6 @@ $("base-form").onsubmit=event=>{
   updateWindows();
   status("Binary covers 0x"+hex(base)+"–0x"+hex(base+state.rom.length-1));
 };
-$("demo").onclick=$("start").onclick=demo;
 $("tile").onclick=tile;
 $("hex").onclick=showHex;
 $("undo").onclick=()=>{
@@ -1341,7 +1297,7 @@ $("undo").onclick=()=>{
   updateWindows();
 };
 $("export").onclick=()=>{
-  if (!state.rom || state.demo) return;
+  if (!state.rom) return;
   native("export",{data:toBase64(state.rom),name:state.bin.replace(/\.[^.]+$/,"")+"-edited.bin"});
 };
 window.addEventListener("resize",()=>{

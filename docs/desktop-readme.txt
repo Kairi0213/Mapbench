@@ -4,7 +4,7 @@ Apple silicon Mac
 Unzip the archive and open Mapbench.app. The app runs locally.
 Choose Mapbench > Settings (Command-comma) from the macOS menu bar.
 Use Appearance to switch between Light and Dark.
-Choose Demo to open two sample tables, or use Import Maps to load a
+Use Import Maps to load a
 WinOLS KP pack or Mapbench JSON. Open Binary loads the matching raw dump.
 Open Binary accepts any file extension, including files with none.
 
