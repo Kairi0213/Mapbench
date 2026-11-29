@@ -17,6 +17,9 @@
       <button id="new-map">Add Map…</button>
       <button id="save-maps">Save Maps…</button>
     </div>
+    <div class="map-tools">
+      <button id="scan-tables" title="Look for likely maps outside known map ranges">Recognize Tables</button>
+    </div>
     <div class="comparison-controls">
       <button id="compare">Compare Binary…</button>
       <button id="clear-compare" hidden>Clear</button>
@@ -105,4 +108,21 @@
     <textarea name="values" rows="3" spellcheck="false"></textarea>
   </label>
 </template>
-<script src="core.js"></script><script src="plot.js"></script><script src="app.js"></script></html>
+<dialog id="patch-editor" aria-labelledby="patch-title">
+  <form id="patch-form">
+    <h2 id="patch-title">Export Patch</h2>
+    <div class="map-fields">
+      <label class="wide-field">SW number<input name="software" maxlength="64" required spellcheck="false" autocomplete="off"></label>
+      <label class="wide-field">Patch result<select name="result">
+        <option value="edited">Current edited binary</option>
+        <option value="comparison">Comparison binary</option>
+      </select></label>
+    </div>
+    <p class="patch-help">The open binary’s original bytes are the starting point. If its SW number is absent from the file, the patch requires an exact source match.</p>
+    <p id="patch-error" role="alert" hidden></p>
+    <div class="map-editor-actions">
+      <button id="cancel-patch" type="button">Cancel</button><button id="save-patch" class="primary">Export…</button>
+    </div>
+  </form>
+</dialog>
+<script src="core.js"></script><script src="plot.js"></script><script src="recognize.js"></script><script src="patch.js"></script><script src="app.js"></script></html>

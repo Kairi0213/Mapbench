@@ -6,6 +6,8 @@ const collapsedFolders = new Set();
 const state = {maps:[], categories:new Map(), rom:null, original:null, history:[], pack:"", bin:"", demo:false, base:0,
   comparison:null, differences:[], mapsDirty:false};
 let sequence = 0;
+let activeScan=null;
+const candidateFolder="Recognized unknown tables";
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -24,6 +26,11 @@ function native(command, extra = {}) {
   window.webkit.messageHandlers.desktop.postMessage({command,...extra});
 }
 function status(text) { $("status").textContent = text; $("status").title = text; }
+function toBase64(bytes) {
+  const chunks=[];
+  for(let i=0;i<bytes.length;i+=16384) chunks.push(String.fromCharCode(...bytes.subarray(i,i+16384)));
+  return btoa(chunks.join(""));
+}
 function hex(n,pad=0) { return n.toString(16).toUpperCase().padStart(pad,"0"); }
 function title(map) { return map.description || map.id || "Map at " + map.address; }
 function format(value, precision = 0) {
@@ -50,7 +57,7 @@ function heatLegend(low, high, precision, hexDigits=0) {
 }
 function refreshComparison() {
   state.differences=state.comparison ? state.maps.map(map =>
-    map ? compareMap(map,state.rom,state.comparison.bytes,state.base) : undefined) : [];
+    map && !map.candidate ? compareMap(map,state.rom,state.comparison.bytes,state.base) : undefined) : [];
 }
 function refresh() {
   const query = $("search").value.trim().toLowerCase();
@@ -60,7 +67,8 @@ function refresh() {
   for (const [i,map] of state.maps.entries()) {
     if (!map) continue;
     if (state.comparison && state.differences[i] !== true) continue;
-    const category = (map.categories || []).map(id => state.categories.get(id)).filter(Boolean).join(" / ");
+    const category = map.candidate ? candidateFolder :
+      (map.categories || []).map(id => state.categories.get(id)).filter(Boolean).join(" / ");
     if (!([title(map),map.id,map.address,category].join(" ").toLowerCase().includes(query))) continue;
     matches++;
     if (matches > 600) continue;
@@ -100,6 +108,8 @@ function refresh() {
     state.mapsDirty ? "Unsaved map definitions" : "",
     state.history.length ? state.history.length+" edits" : ""].filter(Boolean).join("  ·  ");
   $("save-maps").disabled = !state.pack && !state.mapsDirty;
+  $("scan-tables").disabled = !state.rom || Boolean(state.comparison) || Boolean(activeScan);
+  $("scan-tables").textContent=activeScan ? "Scanning…" : "Recognize Tables";
   $("undo").disabled = !state.history.length;
   $("export").disabled = !state.rom || state.demo;
   $("hex").disabled = !state.rom;
@@ -183,12 +193,12 @@ function drag(handle,win,resize) {
     handle.onlostpointercapture = () => {handle.onpointermove=null;};
   });
 }
-function closeWindow(key) {
+function closeWindow(key,refreshNow=true) {
   const win=windows.get(key);
   win?.plotObserver?.disconnect();
   win?.root.remove();
   windows.delete(key);
-  refresh();
+  if (refreshNow) refresh();
 }
 function createWindow(key,label,width,height) {
   const existing = windows.get(key);
@@ -246,8 +256,12 @@ function createWindow(key,label,width,height) {
   tools.append(win.format);
   if (typeof key === "number") {
     win.mapIndex=key;
-    tools.append(button("Edit","Edit map definition",()=>openMapEditor(key)),
-      button("Remove","Remove map definition",()=>removeMap(key)));
+    win.addCandidate=button("Add to Map Pack","Add to Map Pack",()=>promoteCandidate(key));
+    win.addCandidate.hidden=true;
+    const actions=element("div","map-definition-actions");
+    actions.append(button("Edit","Edit map definition",()=>openMapEditor(key)),
+      button("Remove","Remove map definition",()=>removeMap(key)),win.addCandidate);
+    tools.append(actions);
   }
   root.classList.add("map-window");
   root.insertBefore(tools,content);
@@ -296,6 +310,7 @@ function editCell(cell, map, offset, value) {
         const bytes = encode(Number(rawInput),map.data,map.value?.conversion);
         const previous = state.rom.slice(offset,offset+bytes.length);
         if (bytes.some((byte,i) => byte !== previous[i])) {
+          activeScan=null;
           state.rom.set(bytes,offset);
           state.history.push({offset,previous});
           status("Updated "+title(map)+" at file offset 0x"+hex(offset));
@@ -317,6 +332,7 @@ function editCell(cell, map, offset, value) {
 }
 function drawMap(win,map,reference=false) {
   refreshView(win);
+  if (win.addCandidate) win.addCandidate.hidden=!map.candidate;
   win.meta.classList.remove("has-heat");
   const rom=reference ? state.comparison.bytes : state.rom;
   const otherRom=reference ? state.rom : state.comparison?.bytes;
@@ -333,7 +349,7 @@ function drawMap(win,map,reference=false) {
     : !layoutOK || !codec ? "Unsupported map layout or cell encoding"
     : !valid ? "Outside loaded range 0x"+hex(state.base)+"–0x"+hex(state.base+rom.length-1)
         +" · Check Binary Base for a partial read"
-    : win.view==="2D" ? "Address trace" : hexGrid ? "Raw hexadecimal cells"
+    : map.candidate ? "Unconfirmed candidate" : win.view==="2D" ? "Address trace" : hexGrid ? "Raw hexadecimal cells"
     : reference ? "Read-only comparison" : win.view==="3D" ? "" : "Double-click a cell to edit · Return to apply";
   win.meta.textContent = [map.address,cols+" × "+rows,map.value?.units,note].filter(Boolean).join("  ·  ");
   if (!layoutOK || !codec) {
@@ -430,7 +446,7 @@ function drawMap(win,map,reference=false) {
       }
       if (reference) continue;
       cell.classList.toggle("changed",compareBytes(rom,state.original,offset,codec.width));
-      if (hexGrid) continue;
+      if (hexGrid || map.candidate) continue;
       cell.classList.add("editable");
       cell.tabIndex = 0;
       cell.ondblclick = () => editCell(cell,map,offset,value);
@@ -637,8 +653,63 @@ function acceptMapReplacement() {
 }
 function setBase(value) {
   const base=address(value);
-  state.base=Number.isSafeInteger(base) && base>=0 && base<=0xffffffff ? base : 0;
+  const next=Number.isSafeInteger(base) && base>=0 && base<=0xffffffff ? base : 0;
+  if (state.base!==next) {
+    activeScan=null;
+    discardCandidates();
+  }
+  state.base=next;
   $("base").value="0x"+hex(state.base);
+}
+function discardCandidates() {
+  for (const [index,map] of state.maps.entries()) {
+    if (!map?.candidate) continue;
+    closeWindow(index,false);
+    state.maps[index]=null;
+  }
+}
+function folderIdFor(name) {
+  const existing=Array.from(state.categories).find(([,label])=>label===name);
+  if (existing) return existing[0];
+  let id=0;
+  while (state.categories.has(id)) id++;
+  state.categories.set(id,name);
+  return id;
+}
+function promoteCandidate(index) {
+  const candidate=state.maps[index];
+  if (!candidate?.candidate) return;
+  activeScan=null;
+  const map={...candidate,categories:candidate.categories?.length ? candidate.categories : [folderIdFor("Recognized tables")]};
+  delete map.candidate;
+  state.maps[index]=map;
+  state.pack=state.pack || "Untitled maps";
+  state.mapsDirty=true;
+  updateWindows();
+  status("Added "+title(map)+" to the map pack");
+}
+async function scanForUnknownTables() {
+  if (!state.rom || activeScan || state.comparison) return;
+  const scan={};
+  activeScan=scan;
+  refresh();
+  status("Scanning the binary for candidate tables…");
+  try {
+    const results=await recognizeTables(state.rom.slice(),state.maps.slice(),state.base,()=>activeScan===scan);
+    if (activeScan!==scan) return;
+    discardCandidates();
+    state.maps.push(...results);
+    collapsedFolders.delete(candidateFolder);
+    status(results.length ? "Found "+results.length+" candidate "+(results.length===1 ? "table" : "tables") :
+      "No candidate tables found outside the map pack.");
+  } catch {
+    if (activeScan===scan) status("The table scan could not be completed.");
+  } finally {
+    if (activeScan===scan) {
+      activeScan=null;
+      refresh();
+    }
+  }
 }
 
 let editingMap=null;
@@ -785,10 +856,11 @@ function openMapEditor(index=null) {
 function removeMap(index) {
   const map=state.maps[index];
   if (!map || !confirm("Remove “"+title(map)+"” from the map list?")) return;
+  activeScan=null;
   closeWindow(index);
   if (windows.has("reference:"+index)) closeWindow("reference:"+index);
   state.maps[index]=null;
-  state.mapsDirty=true;
+  if (!map.candidate) state.mapsDirty=true;
   updateWindows();
   status("Removed "+title(map));
 }
@@ -832,13 +904,7 @@ function saveMapDefinition(event) {
   }
   let categories=old?.categories || [];
   if (folder!==(state.categories.get(categories[0]) || "")) {
-    let folderId=Array.from(state.categories.entries()).find(([,label])=>label===folder)?.[0];
-    if (folder && folderId===undefined) {
-      folderId=0;
-      while (state.categories.has(folderId)) folderId++;
-      state.categories.set(folderId,folder);
-    }
-    categories=folder ? [folderId] : [];
+    categories=folder ? [folderIdFor(folder)] : [];
   }
   const value={...old?.value,units:data.get("units").trim(),precision,
     conversion:{factor,offset,reciprocal:data.has("reciprocal")}};
@@ -846,8 +912,11 @@ function saveMapDefinition(event) {
   state.maps[index]={...old,...axisUpdates,description:name,address:"0x"+hex(start),rows,cols,categories,
     shape:rows===1 && cols===1 ? "value" : rows===1 || cols===1 ? "1d" : "2d",
     inverse:data.get("layout")==="columns",data:encoding,value};
-  state.pack=state.pack || "Untitled maps";
-  state.mapsDirty=true;
+  activeScan=null;
+  if (!old?.candidate) {
+    state.pack=state.pack || "Untitled maps";
+    state.mapsDirty=true;
+  }
   $("map-editor").close();
   updateWindows();
   if (old) {
@@ -865,6 +934,7 @@ function saveMapDefinition(event) {
 }
 function demo() {
   if (!acceptReplacement() || !acceptMapReplacement()) return;
+  activeScan=null;
   for (const key of Array.from(windows.keys())) closeWindow(key);
   const data={bits:16,endian:"little"};
   const value={units:"%",precision:1,conversion:{factor:.1,offset:0}};
@@ -895,7 +965,65 @@ function demo() {
   tile();
   status("Demo loaded · Double-click a cell and press Return to apply");
 }
+function openPatchEditor() {
+  if (!state.original || state.demo) {alert("Open a binary to create a patch.");return;}
+  const editor=$("patch-editor");
+  if (editor.open) return;
+  const result=$("patch-form").elements.namedItem("result");
+  result.querySelector('[value="comparison"]').disabled=!state.comparison;
+  result.value=state.comparison && !state.history.length ? "comparison" : "edited";
+  $("patch-error").hidden=true;
+  editor.showModal();
+}
+async function savePatch(event) {
+  event.preventDefault();
+  const fields=new FormData(event.currentTarget);
+  const submit=$("save-patch"), error=$("patch-error");
+  submit.disabled=true;
+  error.hidden=true;
+  try {
+    const result=fields.get("result")==="comparison" ? state.comparison?.bytes : state.rom;
+    if (!state.original || !result) throw Error("Open the source and result binaries first.");
+    const patch=await buildPatch(state.original,result.slice(),fields.get("software").trim());
+    $("patch-editor").close();
+    status(patch.embedded ? "Patch checks embedded SW "+patch.software : "Patch requires the exact source binary");
+    native("savePatch",{name:patch.software.replace(/\s+/g,"-")+".mbpatch",data:toBase64(patch.bytes)});
+  } catch (failure) {
+    error.textContent=failure.message;
+    error.hidden=false;
+  } finally {
+    submit.disabled=false;
+  }
+}
+async function applyPatchFile(name,data) {
+  if (!state.rom || state.demo) {alert("Open the target binary first.");return;}
+  const original=state.rom;
+  const snapshot=original.slice();
+  try {
+    const patch=await parsePatch(Uint8Array.from(atob(data),char=>char.charCodeAt(0)));
+    await verifyPatch(patch,snapshot);
+    if (state.rom!==original || !bytesEqual(state.rom,snapshot)) {
+      throw Error("The open binary changed during patch verification. Try again.");
+    }
+    activeScan=null;
+    const chunks=patch.ranges.map(({start,before})=>({offset:start,previous:before}));
+    for (const {start,after} of patch.ranges) state.rom.set(after,start);
+    state.history.push({patch:name,chunks});
+    updateWindows();
+    status("Applied "+name+" · SW "+patch.software+" · "+patch.changed.toLocaleString()+" changed bytes");
+  } catch (failure) {
+    status(failure.message);
+    alert(failure.message);
+  }
+}
 function receive(type,a,b) {
+  if (type==="createPatch") {openPatchEditor();return;}
+  if (type==="choosePatch") {
+    if (!state.rom || state.demo) alert("Open the target binary first.");
+    else native("openPatch");
+    return;
+  }
+  if (type==="patch") {applyPatchFile(a,b);return;}
   if (type === "theme") {
     applyTheme(a);
     for (const win of windows.values()) win.plotRedraw?.();
@@ -908,6 +1036,7 @@ function receive(type,a,b) {
       status("This file contains invalid map definitions.");
       return;
     }
+    activeScan=null;
     dropMapWindows();
     if (state.demo) {
       closeWindow("hex");
@@ -923,6 +1052,8 @@ function receive(type,a,b) {
     updateWindows();
     status("Imported "+state.maps.length.toLocaleString()+" maps · Binary Base 0x"+hex(state.base));
   } else if (type === "binary") {
+    activeScan=null;
+    discardCandidates();
     if (state.demo) {
       dropMapWindows();
       Object.assign(state,{maps:[],categories:new Map(),pack:"",demo:false});
@@ -938,6 +1069,7 @@ function receive(type,a,b) {
     updateWindows();
   } else if (type === "comparison") {
     if (!state.rom || state.demo) return;
+    activeScan=null;
     state.comparison={name:a,bytes:Uint8Array.from(atob(b),char=>char.charCodeAt(0))};
     updateWindows();
     status("Comparing against "+a+" at the same binary base");
@@ -959,11 +1091,14 @@ applyTheme(window.mapbenchTheme);
 $("bin").onclick=()=>{if(acceptReplacement() && (!state.demo || acceptMapReplacement())) native("openBIN");};
 $("kp").onclick=()=>{if(acceptMapReplacement()) native("openKP");};
 $("new-map").onclick=()=>openMapEditor();
+$("scan-tables").onclick=scanForUnknownTables;
 $("cancel-map").onclick=()=>$("map-editor").close();
 $("map-form").onsubmit=saveMapDefinition;
+$("patch-form").onsubmit=savePatch;
+$("cancel-patch").onclick=()=>$("patch-editor").close();
 $("save-maps").onclick=()=>{
   const document={format:"mapbench-map-list-1",binaryBase:"0x"+hex(state.base),
-    objects:state.maps.filter(Boolean),categories:Array.from(state.categories,([id,name])=>({id,name}))};
+    objects:state.maps.filter(map=>map && !map.candidate),categories:Array.from(state.categories,([id,name])=>({id,name}))};
   const name=state.pack.replace(/\.(kp|json)$/i,"")+".json";
   native("saveMaps",{name,data:JSON.stringify(document,null,2)});
 };
@@ -996,15 +1131,14 @@ $("hex").onclick=showHex;
 $("undo").onclick=()=>{
   const edit=state.history.pop();
   if (!edit) return;
-  state.rom.set(edit.previous,edit.offset);
-  status("Undid edit at 0x"+hex(edit.offset));
+  activeScan=null;
+  for (const chunk of edit.chunks || [edit]) state.rom.set(chunk.previous,chunk.offset);
+  status(edit.patch ? "Undid patch "+edit.patch : "Undid edit at 0x"+hex(edit.offset));
   updateWindows();
 };
 $("export").onclick=()=>{
   if (!state.rom || state.demo) return;
-  const chunks=[];
-  for(let i=0;i<state.rom.length;i+=16384) chunks.push(String.fromCharCode(...state.rom.subarray(i,i+16384)));
-  native("export",{data:btoa(chunks.join("")),name:state.bin.replace(/\.[^.]+$/,"")+"-edited.bin"});
+  native("export",{data:toBase64(state.rom),name:state.bin.replace(/\.[^.]+$/,"")+"-edited.bin"});
 };
 window.addEventListener("resize",()=>{
   for(const win of windows.values()) {

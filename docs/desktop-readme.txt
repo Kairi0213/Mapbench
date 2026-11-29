@@ -27,10 +27,23 @@ offset. An axis can also use index numbers or fixed display values.
 Save Maps writes the definitions and current Binary Base to Mapbench
 JSON. Use Import Maps to open that file again.
 
+Recognize Tables scans outside existing map ranges for likely tables
+with stored axes. Open a result under Recognized unknown tables to
+inspect it. Add to Map Pack is next to Edit and Remove and promotes
+the candidate to an editable map. Confirm the address, encoding and
+scaling before editing values. Save Maps saves accepted candidates.
+
 Choose Compare Binary to load a second file. Both files use the same
 Binary Base. The sidebar shows maps with different cells or binary-backed
 axes. Open a result to tile the editable primary and read-only comparison
 side by side. Clear restores the full map list.
+
+File > Export Patch creates an .mbpatch from the original binary and
+either the current edits or the loaded comparison binary. Enter the
+exact SW number. File > Apply Patch verifies the file size, embedded SW
+number and expected bytes before applying all changes to the open
+binary. If the SW number is absent, the exact source file is required.
+Undo reverses a patch in one step. Export Binary saves the result.
 
 A KP pack defines map addresses, dimensions, and scaling. Choose the
 binary for the exact software version the pack describes. Mapbench uses
