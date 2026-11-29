@@ -2,7 +2,7 @@
 const $ = id => document.getElementById(id);
 const desk = $("desk");
 const windows = new Map();
-const state = {maps:[], categories:new Map(), rom:null, original:null, history:[], pack:"", bin:"", demo:false};
+const state = {maps:[], categories:new Map(), rom:null, original:null, history:[], pack:"", bin:"", demo:false, base:0};
 let sequence = 0;
 
 function element(tag, className, text) {
@@ -52,6 +52,7 @@ function refresh() {
   $("undo").disabled = !state.history.length;
   $("export").disabled = !state.rom || state.demo;
   $("hex").disabled = !state.rom;
+  $("base-form").hidden = !state.rom || state.demo;
   $("tile").disabled = !windows.size;
   desk.querySelector(".empty").hidden = windows.size > 0;
 }
@@ -154,7 +155,7 @@ function editCell(cell, map, offset, value) {
         if (bytes.some((byte,i) => byte !== previous[i])) {
           state.rom.set(bytes,offset);
           state.history.push({offset,previous});
-          status("Updated "+title(map)+" at 0x"+hex(offset));
+          status("Updated "+title(map)+" at file offset 0x"+hex(offset));
         }
       } catch (error) { status(error.message); }
     }
@@ -173,7 +174,7 @@ function editCell(cell, map, offset, value) {
 }
 function drawMap(win,map) {
   const {cols,rows} = map;
-  const base = address(map.address);
+  const base = address(map.address) - state.base;
   const codec = storage(map.data);
   const precision = map.value?.precision;
   const layoutOK = !map.inverse && Number.isSafeInteger(rows) && Number.isSafeInteger(cols) &&
@@ -181,7 +182,9 @@ function drawMap(win,map) {
   const valid = layoutOK && state.rom && codec && Number.isSafeInteger(base) &&
     base >= 0 && base+rows*cols*codec.width <= state.rom.length;
   const note = !state.rom ? "Open matching binary to see values"
-    : !valid ? "Map exceeds binary bounds or uses an unsupported layout"
+    : !layoutOK || !codec ? "Unsupported map layout or cell encoding"
+    : !valid ? "Outside loaded range 0x"+hex(state.base)+"–0x"+hex(state.base+state.rom.length-1)
+        +" · Check Binary Base for a partial read"
     : "Double-click a cell to edit · Return to apply";
   win.meta.textContent = [map.address,cols+" × "+rows,map.value?.units,note].filter(Boolean).join("  ·  ");
   if (!layoutOK || !codec) {
@@ -190,7 +193,7 @@ function drawMap(win,map) {
   }
   const table = element("table");
   const head = table.createTHead().insertRow();
-  const xs=axisPoints(map.x,cols,state.rom), ys=axisPoints(map.y,rows,state.rom);
+  const xs=axisPoints(map.x,cols,state.rom,state.base), ys=axisPoints(map.y,rows,state.rom,state.base);
   const axisUnits = [map.y?.value?.units,map.x?.value?.units].filter(Boolean).join(" / ");
   head.append(element("th",null,axisUnits || "Y / X"));
   for (let c=0; c<cols; c++) head.append(element("th",null,format(xs[c],map.x?.value?.precision)));
@@ -210,7 +213,7 @@ function drawMap(win,map) {
       const changed = state.rom.subarray(offset,offset+codec.width)
         .some((byte,i) => byte !== state.original[offset+i]);
       cell.classList.toggle("changed",changed);
-      cell.title = "0x"+hex(offset)+" · raw "+raw;
+      cell.title = "Map address 0x"+hex(offset+state.base)+" · file offset 0x"+hex(offset)+" · raw "+raw;
       cell.ondblclick = () => editCell(cell,map,offset,value);
       cell.onkeydown = e => {
         if (e.key === "Enter" && e.target === cell) editCell(cell,map,offset,value);
@@ -230,7 +233,7 @@ function showMap(i) {
 function showHex() {
   if (windows.has("hex")) {focus(windows.get("hex"));return;}
   const win=createWindow("hex","Binary hex view",690,490);
-  const form=element("form","hex-controls"), input=element("input"), label=element("label",null,"Address (hex)");
+  const form=element("form","hex-controls"), input=element("input"), label=element("label",null,"File offset (hex)");
   input.id="hex-address";
   label.htmlFor=input.id;
   input.value="0";
@@ -288,6 +291,7 @@ function demo() {
   for(let i=0;i<8;i++) view.setUint16(192+i*2,420+i*42,true);
   state.original=state.rom.slice();
   state.history=[];
+  state.base=0;
   state.demo=true;
   state.bin="Synthetic ROM";
   state.pack="Demo pack";
@@ -323,6 +327,8 @@ function receive(type,a,b) {
     state.original=state.rom.slice();
     state.bin=a;
     state.history=[];
+    state.base=0;
+    $("base").value="0x0";
     status("Opened "+a);
     updateWindows();
   } else {
@@ -334,6 +340,24 @@ function receive(type,a,b) {
 $("search").oninput=refresh;
 $("bin").onclick=()=>{if(acceptReplacement()) native("openBIN");};
 $("kp").onclick=()=>native("openKP");
+$("base-form").onsubmit=event=>{
+  event.preventDefault();
+  if (!state.rom || state.demo) return;
+  const value=$("base").value.trim().replace(/^0x/i,"");
+  if (!/^[0-9a-f]{1,8}$/i.test(value)) {
+    status("Enter a hexadecimal binary base, such as 0x70000.");
+    return;
+  }
+  const base=address("0x"+value);
+  if (base+state.rom.length > 0x100000000) {
+    status("Binary range exceeds the 32-bit map address space.");
+    return;
+  }
+  state.base=base;
+  $("base").value="0x"+hex(base);
+  updateWindows();
+  status("Binary covers 0x"+hex(base)+"–0x"+hex(base+state.rom.length-1));
+};
 $("demo").onclick=$("start").onclick=demo;
 $("tile").onclick=tile;
 $("hex").onclick=showHex;

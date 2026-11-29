@@ -41,14 +41,14 @@ function encode(value, data, conversion) {
   return bytes;
 }
 
-function axisPoints(axis, count, bytes) {
+function axisPoints(axis, count, bytes, base = 0) {
   if (!axis || axis.source === "ordinal") return Array.from({length:count}, (_,i) => i+1);
   if (axis.source === "editable") return axis.values || [];
   if (axis.source !== "image" || !bytes) return [];
   const codec = storage(axis.data);
   if (!codec) return [];
   const raw = Array.from({length:count}, (_,i) =>
-    readRaw(bytes,address(axis.address)+i*codec.width,codec));
+    readRaw(bytes,address(axis.address)-base+i*codec.width,codec));
   switch (axis.stored) {
     case "add":
       for (let i=1; i<count; i++) raw[i] += raw[i-1];

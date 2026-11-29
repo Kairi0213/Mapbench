@@ -21,5 +21,11 @@
     <button id="start">Try the demo</button></div>
   </section>
 </main>
-<footer><span id="files"></span><span id="status" role="status">Ready</span></footer>
+<footer><span id="files"></span>
+  <form id="base-form" hidden>
+    <label for="base">Binary Base (hex)</label>
+    <input id="base" value="0x0" maxlength="10" spellcheck="false" autocomplete="off" title="Map address corresponding to the first byte of the binary">
+    <button>Apply</button>
+  </form>
+  <span id="status" role="status">Ready</span></footer>
 <script src="core.js"></script><script src="app.js"></script></html>

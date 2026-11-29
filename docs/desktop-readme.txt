@@ -12,7 +12,9 @@ Double-click a value and press Return to apply the edit. Undo restores
 the previous bytes. Export Binary saves a new binary file.
 
 A KP pack defines map addresses, dimensions, and scaling. Choose the
-binary for the exact software version the pack describes.
+binary for the exact software version the pack describes. For a partial
+read, enter its starting map address in Binary Base and click Apply.
+Exports retain the input file size and patch its local byte offsets.
 
 This build supports the unencrypted KP variants decoded by xdfkit.
 Inverse map layouts are listed but cannot be edited. Binary export
