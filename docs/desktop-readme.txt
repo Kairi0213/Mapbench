@@ -17,9 +17,11 @@ shades mapped ranges and lets you choose the word width, byte order,
 and page size. Drag a 3D view or use the arrow keys to rotate it.
 Drag a window by its title bar, resize it
 from the lower-right corner, or choose Tile Windows.
-Double-click a value and press Return to apply the edit. Undo restores
-the previous bytes. Export Binary saves a new binary file.
-Double-click an X or Y header to edit an axis point. Export Binary
+Use the arrow keys to move between cells. Hold Control or Shift with
+the arrows, or drag across cells, to select a rectangle. Type to start
+an edit, press Return to apply it to the selection, or press Escape to
+cancel. Undo restores the previous bytes in one step.
+Select an X or Y header and type to edit an axis point. Export Binary
 saves binary-backed axis changes. Save Maps saves fixed axis changes.
 
 Add Map creates a definition. Edit and Remove are in the map window.
@@ -43,7 +45,8 @@ side by side. Clear restores the full map list.
 File > Export Patch creates an .mbpatch from the original binary and
 either the current edits or the loaded comparison binary. Enter the
 exact SW number and check the changed tables to include. A patch carries
-only changed cell bytes from the selected tables. File > Apply Patch verifies the file size, embedded SW
+changed cells and binary-backed axes from the selected tables.
+File > Apply Patch verifies the file size, embedded SW
 number and expected bytes before applying all changes to the open
 binary. If the SW number is absent, Mapbench verifies the exact source
 using the original bytes from when you opened the target.

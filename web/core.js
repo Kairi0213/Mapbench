@@ -127,6 +127,11 @@ function compareBytes(primary, comparison, offset, length) {
   return false;
 }
 
+function binaryAxisSpan(axis,count,base) {
+  const layout=axis?.source==="image" ? storage(axis.data) : null;
+  return layout ? {start:address(axis.address)-base,length:count*layout.width} : null;
+}
+
 function compareMap(map, primary, comparison, base) {
   const codec=storage(map.data);
   if (!codec) return null;
@@ -136,8 +141,8 @@ function compareMap(map, primary, comparison, base) {
   let incomplete=false;
   for (const [axis,count] of [[axes.x,map.cols],[axes.y,map.rows]]) {
     if (axis?.source !== "image") continue;
-    const layout=storage(axis.data);
-    const diff=layout ? compareBytes(primary,comparison,address(axis.address)-base,count*layout.width) : null;
+    const span=binaryAxisSpan(axis,count,base);
+    const diff=span ? compareBytes(primary,comparison,span.start,span.length) : null;
     if (diff === true) return true;
     if (diff === null) incomplete=true;
   }

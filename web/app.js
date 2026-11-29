@@ -301,15 +301,16 @@ function writeBinaryEdits(edits,message) {
   state.history.push({offset:chunks[0].offset,chunks});
   status(message);
 }
-function editValue(cell, value, label, apply) {
+function editValue(cell,value,label,apply,seed,restoreFocus) {
   if (cell.firstElementChild) return;
+  const displayed=cell.textContent;
   const input = element("input");
   input.type = "text";
   input.inputMode = "decimal";
   input.setAttribute("aria-label",label);
-  input.value = Number.isFinite(value) ? Number(value.toPrecision(12)) : "";
+  input.value = seed ?? (Number.isFinite(value) ? Number(value.toPrecision(12)) : "");
   let closed = false;
-  function finish(commit) {
+  function finish(commit,keyboard) {
     if (closed) return;
     closed = true;
     const rawInput = input.value.trim();
@@ -320,26 +321,127 @@ function editValue(cell, value, label, apply) {
         apply(next);
       } catch (error) { status(error.message); }
     }
-    updateWindows();
+    if (commit) {
+      updateWindows();
+      restoreFocus?.();
+    } else {
+      cell.textContent=displayed;
+      if (keyboard) cell.focus();
+    }
   }
-  input.onblur = () => finish(false);
+  input.onblur = () => finish(false,false);
   input.onkeydown = event => {
     if (event.key === "Enter" || event.key === "Escape") {
       event.preventDefault();
-      finish(event.key === "Enter");
+      event.stopPropagation();
+      finish(event.key === "Enter",true);
     }
   };
   cell.replaceChildren(input);
   input.focus();
-  input.select();
+  if (seed===undefined) input.select();
+}
+function editorSeed(event) {
+  return !event.ctrlKey && !event.metaKey && !event.altKey && /^[0-9.+−-]$/.test(event.key)
+    ? event.key : undefined;
 }
 function bindValueEditor(cell,value,label,apply) {
   cell.classList.add("editable");
   cell.tabIndex=0;
   cell.ondblclick=()=>editValue(cell,value,label,apply);
   cell.onkeydown=event=>{
-    if (event.key==="Enter" && event.target===cell) editValue(cell,value,label,apply);
+    if (event.target!==cell) return;
+    const seed=editorSeed(event);
+    if (event.key==="Enter" || event.key==="F2" || seed!==undefined) {
+      event.preventDefault();
+      editValue(cell,value,label,apply,seed);
+    }
   };
+}
+function bindMapGrid(win,entries,rows,cols,map,codec) {
+  const dimensions=rows+"x"+cols;
+  if (win.grid?.dimensions!==dimensions) win.grid={dimensions,anchor:0,active:0};
+  const selection=win.grid;
+  let painted=[], dragAnchor=null, tabCell=null;
+  function selectedIndices() {
+    const firstRow=Math.min(Math.floor(selection.anchor/cols),Math.floor(selection.active/cols));
+    const lastRow=Math.max(Math.floor(selection.anchor/cols),Math.floor(selection.active/cols));
+    const firstCol=Math.min(selection.anchor%cols,selection.active%cols);
+    const lastCol=Math.max(selection.anchor%cols,selection.active%cols);
+    const indices=[];
+    for (let row=firstRow;row<=lastRow;row++) {
+      for (let col=firstCol;col<=lastCol;col++) indices.push(row*cols+col);
+    }
+    return indices;
+  }
+  function paint() {
+    for (const index of painted) entries[index].cell.classList.remove("grid-selected","grid-active");
+    painted=selectedIndices();
+    for (const index of painted) entries[index].cell.classList.add("grid-selected");
+    const active=entries[selection.active].cell;
+    active.classList.add("grid-active");
+    if (tabCell) tabCell.tabIndex=-1;
+    active.tabIndex=0;
+    tabCell=active;
+  }
+  function move(active,anchor=active) {
+    selection.active=active;
+    selection.anchor=anchor;
+    paint();
+    entries[active].cell.focus();
+  }
+  function startEdit(index,seed) {
+    if (!entries[index].editable) return;
+    if (!painted.includes(index)) move(index);
+    const targets=selectedIndices().map(i=>entries[i]);
+    if (targets.some(entry=>!entry.editable)) {status("Select only editable cells.");return;}
+    editValue(entries[index].cell,entries[index].value,"Cell value",next=>{
+      const bytes=encode(next,map.data,map.value?.conversion);
+      writeBinaryEdits(targets.map(({offset})=>({offset,bytes})),
+        "Updated "+targets.length+" "+(targets.length===1 ? "cell" : "cells")+" in "+title(map));
+    },seed,()=>win.content.querySelector("td.grid-active")?.focus());
+  }
+  for (const [index,entry] of entries.entries()) {
+    const {cell}=entry;
+    cell.classList.add("map-cell");
+    cell.tabIndex=-1;
+    cell.onpointerdown=event=>{
+      if (event.button!==0 || event.target!==cell) return;
+      event.preventDefault();
+      dragAnchor=index;
+      const endDrag=()=>{
+        dragAnchor=null;
+        document.removeEventListener("pointerup",endDrag);
+        document.removeEventListener("pointercancel",endDrag);
+      };
+      document.addEventListener("pointerup",endDrag);
+      document.addEventListener("pointercancel",endDrag);
+      if (event.ctrlKey || event.shiftKey) move(index,selection.anchor);
+      else if (painted.includes(index)) cell.focus();
+      else move(index);
+    };
+    cell.onpointerenter=event=>{
+      if (dragAnchor!==null && (event.buttons&1)) move(index,dragAnchor);
+    };
+    cell.ondblclick=event=>{if (event.target===cell) startEdit(index);};
+    cell.onkeydown=event=>{
+      if (event.target!==cell) return;
+      const direction={ArrowLeft:[0,-1],ArrowRight:[0,1],ArrowUp:[-1,0],ArrowDown:[1,0]}[event.key];
+      if (direction) {
+        event.preventDefault();
+        const row=Math.max(0,Math.min(rows-1,Math.floor(index/cols)+direction[0]));
+        const col=Math.max(0,Math.min(cols-1,index%cols+direction[1]));
+        move(row*cols+col,event.ctrlKey || event.shiftKey ? selection.anchor : row*cols+col);
+      } else {
+        const seed=editorSeed(event);
+        if (entry.editable && (event.key==="Enter" || event.key==="F2" || seed!==undefined)) {
+          event.preventDefault();
+          startEdit(index,seed);
+        }
+      }
+    };
+  }
+  paint();
 }
 function drawMap(win,map,reference=false) {
   refreshView(win);
@@ -361,7 +463,7 @@ function drawMap(win,map,reference=false) {
     : !valid ? "Outside loaded range 0x"+hex(state.base)+"–0x"+hex(state.base+rom.length-1)
         +" · Check Binary Base for a partial read"
     : map.candidate ? "Unconfirmed candidate" : win.view==="2D" ? "Address trace" : hexGrid ? "Raw hexadecimal cells"
-    : reference ? "Read-only comparison" : win.view==="3D" ? "" : "Double-click a cell to edit · Return to apply";
+    : reference ? "Read-only comparison" : win.view==="3D" ? "" : "Type to edit · Return to apply · Esc to cancel";
   win.meta.textContent = [map.address,cols+" × "+rows,map.value?.units,note].filter(Boolean).join("  ·  ");
   if (!layoutOK || !codec) {
     win.content.replaceChildren(element("p","list-note","This map uses an unsupported layout or cell encoding."));
@@ -425,7 +527,7 @@ function drawMap(win,map,reference=false) {
     if (!reference && !map.candidate && Number.isFinite(value) &&
         (!axis || ["image","editable","ordinal"].includes(axis.source))) {
       const axisName=key.toUpperCase()+" axis";
-      details.push("Double-click to edit "+axisName);
+      details.push("Type or press Return to edit "+axisName);
       bindValueEditor(label,value,axisName+" value",next=>{
         if (next===value) return;
         if (axis?.source==="image") {
@@ -450,6 +552,7 @@ function drawMap(win,map,reference=false) {
   for (let c=0; c<cols; c++) head.append(axisLabel(xs[c],referenceX[c],axes.x,c,cols,"x"));
   const body = table.createTBody();
   const heatCells = [];
+  const entries=[];
   let low=Infinity, high=-Infinity;
   for (let r=0; r<rows; r++) {
     const row=body.insertRow();
@@ -459,6 +562,9 @@ function drawMap(win,map,reference=false) {
       const raw=valid ? readRaw(rom,offset,codec) : NaN;
       const value=scaled(raw,map.value?.conversion);
       const cell=row.insertCell();
+      const editable=Boolean(valid && Number.isFinite(value) && !reference && !hexGrid && !map.candidate);
+      entries.push({cell,offset,value,editable});
+      if (editable) cell.classList.add("editable");
       const bits=valid && hexGrid ? readBits(rom,offset,codec) : NaN;
       cell.textContent = Number.isFinite(bits) ? "0x"+hex(bits,codec.width*2) : format(value,precision);
       if (!valid || (!Number.isFinite(value) && !hexGrid)) continue;
@@ -477,11 +583,6 @@ function drawMap(win,map,reference=false) {
       }
       if (reference) continue;
       cell.classList.toggle("changed",compareBytes(rom,state.original,offset,codec.width));
-      if (hexGrid || map.candidate) continue;
-      bindValueEditor(cell,value,"Cell value",next=>{
-        writeBinaryEdits([{offset,bytes:encode(next,map.data,map.value?.conversion)}],
-          "Updated "+title(map)+" at file offset 0x"+hex(offset));
-      });
     }
   }
   if (heatCells.length) {
@@ -489,6 +590,7 @@ function drawMap(win,map,reference=false) {
     showHeatLegend(win,low,high,precision,hexGrid ? codec.width*2 : 0);
   }
   const {scrollLeft,scrollTop} = win.content;
+  bindMapGrid(win,entries,rows,cols,map,codec);
   win.content.replaceChildren(table);
   win.content.scrollTo(scrollLeft,scrollTop);
 }
@@ -517,15 +619,19 @@ function showMap(i) {
     drawMap(primary,map);
     drawMap(reference,map,true);
     focus(primary);
+    primary.content.querySelector("td.grid-active")?.focus();
     return;
   }
   if (windows.has(i)) {
-    setMinimized(windows.get(i),false);
-    focus(windows.get(i));
+    const win=windows.get(i);
+    setMinimized(win,false);
+    focus(win);
+    win.content.querySelector("td.grid-active")?.focus();
     return;
   }
   const win=createWindow(i,name,width,height);
   drawMap(win,map);
+  win.content.querySelector("td.grid-active")?.focus();
 }
 function showHex() {
   if (windows.has("hex")) {
@@ -1003,9 +1109,13 @@ function changedPatchTables(result) {
   for (const [index,map] of state.maps.entries()) {
     if (!map || map.candidate) continue;
     const codec=storage(map.data);
-    if (!codec) continue;
-    const start=address(map.address)-state.base, length=map.cols*map.rows*codec.width;
-    if (compareBytes(state.original,result,start,length)===true) tables.set(index,{map,start,length});
+    const axes=mapAxes(map);
+    const spans=[
+      codec && {start:address(map.address)-state.base,length:map.cols*map.rows*codec.width},
+      binaryAxisSpan(axes.x,map.cols,state.base),
+      binaryAxisSpan(axes.y,map.rows,state.base)
+    ].filter(span=>span && compareBytes(state.original,result,span.start,span.length)===true);
+    if (spans.length) tables.set(index,{map,spans});
   }
   return tables;
 }
@@ -1026,7 +1136,7 @@ function refreshPatchTables() {
   if (!tables.size) {
     const message=!state.maps.some(map=>map && !map.candidate) ? "Import or add map definitions first."
       : result?.length!==state.original?.length ? "The source and result must be the same size."
-      : "No changed table cells at the current Binary Base.";
+      : "No changed table cells or binary-backed axes at the current Binary Base.";
     list.append(element("p","patch-help",message));
   }
   $("save-patch").disabled=true;
@@ -1055,7 +1165,9 @@ async function savePatch(event) {
     const selection=fields.getAll("table").map(index=>tables.get(Number(index))).filter(Boolean);
     if (!selection.length) throw Error("Select at least one changed table.");
     const masked=state.original.slice();
-    for (const {start,length} of selection) masked.set(result.subarray(start,start+length),start);
+    for (const {spans} of selection) {
+      for (const {start,length} of spans) masked.set(result.subarray(start,start+length),start);
+    }
     const patch=await buildPatch(state.original,masked,fields.get("software").trim());
     $("patch-editor").close();
     status(patch.embedded ? "Patch checks embedded SW "+patch.software : "Patch requires the exact source binary");
