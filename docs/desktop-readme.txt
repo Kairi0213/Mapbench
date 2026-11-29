@@ -21,6 +21,9 @@ Double-click a value and press Return to apply the edit. Undo restores
 the previous bytes. Export Binary saves a new binary file.
 
 Add Map creates a definition. Edit and Remove are in the map window.
+The editor has separate Cells, X / Columns, and Y / Rows tabs. A binary
+axis has its own address, encoding, byte order, storage mode, scale and
+offset. An axis can also use index numbers or fixed display values.
 Save Maps writes the definitions and current Binary Base to Mapbench
 JSON. Use Import Maps to open that file again.
 

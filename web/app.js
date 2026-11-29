@@ -383,24 +383,30 @@ function drawMap(win,map,reference=false) {
   const head = table.createTHead().insertRow();
   const referenceX=otherRom ? axisPoints(axes.x,cols,otherRom,state.base) : [];
   const referenceY=otherRom ? axisPoints(axes.y,rows,otherRom,state.base) : [];
-  function axisLabel(value, reference, axis) {
+  function axisLabel(value, reference, axis, index, count) {
     const precision=axis?.value?.precision;
     const label=element("th",null,format(value,precision));
+    const codec=axis?.source==="image" ? storage(axis.data) : null;
+    const start=address(axis?.address);
+    const storedIndex=axis?.stored==="backwards" ? count-1-index : index;
+    const details=[];
+    if (codec && Number.isSafeInteger(start)) details.push("Axis address 0x"+hex(start+storedIndex*codec.width));
     if (Number.isFinite(value) && Number.isFinite(reference) && value !== reference) {
       label.classList.add("comparison-difference");
-      label.title="Other binary: "+format(reference,precision);
+      details.push("Other binary: "+format(reference,precision));
     }
+    if (details.length) label.title=details.join(" · ");
     return label;
   }
-  const axisUnits = [axes.y?.value?.units,axes.x?.value?.units].filter(Boolean).join(" / ");
+  const axisUnits = [axes.y,axes.x].map(axis=>axis?.value?.units || axis?.value?.description || "").filter(Boolean).join(" / ");
   head.append(element("th",null,axisUnits || "Y / X"));
-  for (let c=0; c<cols; c++) head.append(axisLabel(xs[c],referenceX[c],axes.x));
+  for (let c=0; c<cols; c++) head.append(axisLabel(xs[c],referenceX[c],axes.x,c,cols));
   const body = table.createTBody();
   const heatCells = [];
   let low=Infinity, high=-Infinity;
   for (let r=0; r<rows; r++) {
     const row=body.insertRow();
-    row.append(axisLabel(ys[r],referenceY[r],axes.y));
+    row.append(axisLabel(ys[r],referenceY[r],axes.y,r,rows));
     for (let c=0; c<cols; c++) {
       const offset=base+mapCellOffset(map,r,c,codec.width);
       const raw=valid ? readRaw(rom,offset,codec) : NaN;
@@ -636,6 +642,96 @@ function setBase(value) {
 }
 
 let editingMap=null;
+const definitionTabs=Array.from(document.querySelectorAll("[data-definition-tab]"));
+const axisPanels=new Map(["x","y"].map(key=>{
+  const panel=$("map-"+key+"-fields");
+  panel.append($("axis-fields").content.cloneNode(true));
+  const fields=Array.from(panel.querySelectorAll("[name]"));
+  const byName=new Map(fields.map(field=>[field.name,field]));
+  for (const field of fields) field.name=key+"_"+field.name;
+  const syncSource=()=>{
+    for (const label of panel.querySelectorAll("[data-source]")) {
+      label.hidden=label.dataset.source!==byName.get("source").value;
+    }
+  };
+  byName.get("source").onchange=syncSource;
+  return [key,{fields:byName,syncSource,original:null,initial:{}}];
+}));
+function showDefinitionTab(key) {
+  for (const tab of definitionTabs) {
+    const active=tab.dataset.definitionTab===key;
+    tab.setAttribute("aria-pressed",active);
+    $(tab.getAttribute("aria-controls")).hidden=!active;
+  }
+}
+for (const tab of definitionTabs) tab.onclick=()=>showDefinitionTab(tab.dataset.definitionTab);
+
+function storageType(data,fallback) {
+  return data ? (data.float ? "f" : data.signed ? "s" : "u")+data.bits : fallback;
+}
+function dataEncoding(type,endian) {
+  return {bits:Number(type.slice(1)),endian,signed:type.startsWith("s"),float:type.startsWith("f")};
+}
+function axisInputs(panel) {
+  return Object.fromEntries(Array.from(panel.fields,([name,field])=>
+    [name,field.type==="checkbox" ? field.checked : field.value.trim()]));
+}
+function loadAxisEditor(key,axis) {
+  const panel=axisPanels.get(key);
+  const value=axis?.value;
+  const source=axis ? (["image","editable","ordinal"].includes(axis.source) ? axis.source : "unknown") : "ordinal";
+  const settings={
+    source,description:value?.description || "",units:value?.units || "",
+    precision:Math.min(12,Math.max(0,value?.precision ?? 2)),
+    address:axis?.address || "0x"+hex(state.base),
+    type:storageType(axis?.data,"u16"),endian:axis?.data?.endian || "little",
+    stored:axis?.stored || "absolute",factor:value?.conversion?.factor ?? 1,
+    offset:value?.conversion?.offset ?? 0,values:axis?.values?.join(", ") || ""
+  };
+  for (const [name,setting] of Object.entries(settings)) panel.fields.get(name).value=setting;
+  panel.fields.get("source").querySelector('[value="unknown"]').disabled=source!=="unknown";
+  panel.fields.get("reciprocal").checked=Boolean(value?.conversion?.reciprocal);
+  panel.original=axis;
+  panel.initial=axisInputs(panel);
+  panel.syncSource();
+}
+function readAxisDefinition(key,count,oldCount) {
+  const panel=axisPanels.get(key);
+  const options=axisInputs(panel);
+  const unchanged=Object.keys(options).every(name=>options[name]===panel.initial[name]);
+  if (unchanged && (options.source!=="editable" || count===oldCount)) {
+    return {axis:panel.original,changed:false};
+  }
+  const precision=Number(options.precision);
+  if (!options.precision || !Number.isInteger(precision) || precision<0 || precision>12) {
+    throw Error("Enter between 0 and 12 decimal places for this axis.");
+  }
+  const value={...panel.original?.value,description:options.description,units:options.units,precision};
+  if (options.source==="image") {
+    const start=address("0x"+options.address.replace(/^0x/i,""));
+    const data=dataEncoding(options.type,options.endian);
+    const layout=storage(data);
+    if (!layout || !Number.isSafeInteger(start) || start<0 || start+count*layout.width>0x100000000) {
+      throw Error("Enter a valid hexadecimal address and encoding for this axis.");
+    }
+    const factor=Number(options.factor), offset=Number(options.offset);
+    if (!options.factor || !options.offset || !Number.isFinite(factor) || !Number.isFinite(offset)) {
+      throw Error("Enter a finite scale factor and value offset for this axis.");
+    }
+    value.conversion={factor,offset,reciprocal:options.reciprocal};
+    const previous=panel.original?.source==="image" ? panel.original : {};
+    return {axis:{...previous,source:"image",address:"0x"+hex(start),data,stored:options.stored,value},changed:true};
+  }
+  if (options.source==="editable") {
+    const values=options.values ? options.values.split(/[\s,]+/).map(Number) : [];
+    if (values.length!==count || !values.every(Number.isFinite)) {
+      throw Error("Enter exactly "+count+" numeric values for this axis.");
+    }
+    return {axis:{source:"editable",value,values},changed:true};
+  }
+  if (options.source==="unknown") return {axis:{...panel.original,value},changed:true};
+  return {axis:{source:"ordinal",value},changed:true};
+}
 function openMapEditor(index=null) {
   const map=state.maps[index];
   const values=map?.value;
@@ -646,13 +742,17 @@ function openMapEditor(index=null) {
   const fields={
     name:map ? title(map) : "",address:map?.address ?? "0x"+hex(state.base),
     folder:state.categories.get(map?.categories?.[0]) ?? "",cols:map?.cols ?? 1,rows:map?.rows ?? 1,
-    type:codec ? (codec.float ? "f" : codec.signed ? "s" : "u")+codec.bits : "u16",
+    type:storageType(codec,"u16"),
     endian:codec?.endian || "little",layout:map?.inverse ? "columns" : "rows",units:values?.units || "",
     factor:values?.conversion?.factor ?? 1,offset:values?.conversion?.offset ?? 0,
     precision:Math.min(12,Math.max(0,values?.precision ?? 2))
   };
   for (const [key,value] of Object.entries(fields)) form.elements.namedItem(key).value=value;
   form.elements.namedItem("reciprocal").checked=Boolean(values?.conversion?.reciprocal);
+  const axes=map ? mapAxes(map) : {};
+  loadAxisEditor("x",axes.x);
+  loadAxisEditor("y",axes.y);
+  showDefinitionTab("map");
   const folders=Array.from(new Set(state.categories.values()),name=>{
     const option=element("option");
     option.value=name;
@@ -679,24 +779,37 @@ function saveMapDefinition(event) {
   const name=data.get("name").trim(), folder=data.get("folder").trim();
   const start=address("0x"+data.get("address").trim().replace(/^0x/i,""));
   const rows=Number(data.get("rows")), cols=Number(data.get("cols"));
-  const type=data.get("type"), bits=Number(type.slice(1));
+  const encoding=dataEncoding(data.get("type"),data.get("endian"));
+  const codec=storage(encoding);
   const factor=Number(data.get("factor")), offset=Number(data.get("offset")), precision=Number(data.get("precision"));
   const error=$("map-form-error");
+  function fail(text,section) {
+    showDefinitionTab(section);
+    error.textContent=text;
+    error.hidden=false;
+  }
   let message="";
   if (!name) message="Enter a map name.";
-  else if (!Number.isSafeInteger(start) || start<0 || start+rows*cols*bits/8>0x100000000) {
+  else if (!codec) message="Choose a supported cell type and byte order.";
+  else if (!Number.isSafeInteger(start) || start<0 || start+rows*cols*codec.width>0x100000000) {
     message="The map must fit within the 32-bit address range.";
   } else if (!Number.isSafeInteger(rows) || !Number.isSafeInteger(cols) ||
              cols<1 || cols>1024 || rows<1 || rows*cols>50000) {
     message="Choose at least one row and column, with no more than 1,024 columns and 50,000 cells.";
-  } else if (!Number.isFinite(factor) || !Number.isFinite(offset) || !Number.isInteger(precision) ||
+  } else if (!data.get("factor") || !data.get("offset") || !data.get("precision") ||
+             !Number.isFinite(factor) || !Number.isFinite(offset) || !Number.isInteger(precision) ||
              precision<0 || precision>12) {
     message="Enter a finite factor and offset and between 0 and 12 decimal places.";
   }
-  if (message) {error.textContent=message;error.hidden=false;return;}
+  if (message) {fail(message,"map");return;}
 
   const index=editingMap ?? state.maps.length;
   const old=state.maps[index];
+  const axes={};
+  for (const [key,count,previousCount] of [["x",cols,old?.cols],["y",rows,old?.rows]]) {
+    try {axes[key]=readAxisDefinition(key,count,previousCount);}
+    catch (validation) {fail(validation.message,key);return;}
+  }
   let categories=old?.categories || [];
   if (folder!==(state.categories.get(categories[0]) || "")) {
     let folderId=Array.from(state.categories.entries()).find(([,label])=>label===folder)?.[0];
@@ -709,10 +822,10 @@ function saveMapDefinition(event) {
   }
   const value={...old?.value,units:data.get("units").trim(),precision,
     conversion:{factor,offset,reciprocal:data.has("reciprocal")}};
-  state.maps[index]={...old,description:name,address:"0x"+hex(start),rows,cols,categories,
+  const axisUpdates=axes.x.changed || axes.y.changed ? {x:axes.x.axis,y:axes.y.axis,axisOrder:"display"} : {};
+  state.maps[index]={...old,...axisUpdates,description:name,address:"0x"+hex(start),rows,cols,categories,
     shape:rows===1 && cols===1 ? "value" : rows===1 || cols===1 ? "1d" : "2d",
-    inverse:data.get("layout")==="columns",data:{bits,endian:data.get("endian"),
-      signed:type.startsWith("s"),float:type.startsWith("f")},value};
+    inverse:data.get("layout")==="columns",data:encoding,value};
   state.pack=state.pack || "Untitled maps";
   state.mapsDirty=true;
   $("map-editor").close();

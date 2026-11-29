@@ -38,9 +38,14 @@
   </form>
   <span id="status" role="status">Ready</span></footer>
 <dialog id="map-editor" aria-labelledby="map-editor-title">
-  <form id="map-form">
+  <form id="map-form" novalidate>
     <h2 id="map-editor-title"></h2>
-    <div class="map-fields">
+    <div class="map-editor-tabs" aria-label="Map definition sections">
+      <button type="button" data-definition-tab="map" aria-controls="map-cell-fields">Cells</button>
+      <button type="button" data-definition-tab="x" aria-controls="map-x-fields">X / Columns</button>
+      <button type="button" data-definition-tab="y" aria-controls="map-y-fields">Y / Rows</button>
+    </div>
+    <div class="map-fields" id="map-cell-fields" data-definition-panel="map">
       <label class="wide-field">Name<input name="name" required maxlength="250"></label>
       <label>Address (hex)<input name="address" required pattern="(0[xX])?[0-9a-fA-F]{1,8}" spellcheck="false"></label>
       <label>Folder<input name="folder" maxlength="120" list="map-folder-options"></label>
@@ -59,10 +64,43 @@
       <label>Decimal places<input name="precision" type="number" min="0" max="12" required></label>
       <label class="map-checkbox"><input name="reciprocal" type="checkbox"> Reciprocal scaling</label>
     </div>
+    <div class="map-fields" id="map-x-fields" data-definition-panel="x" hidden></div>
+    <div class="map-fields" id="map-y-fields" data-definition-panel="y" hidden></div>
     <p id="map-form-error" role="alert" hidden></p>
     <div class="map-editor-actions">
       <button id="cancel-map" type="button">Cancel</button><button class="primary">Apply</button>
     </div>
   </form>
 </dialog>
+<template id="axis-fields">
+  <label>Data source<select name="source">
+    <option value="ordinal">Index (1, 2, 3…)</option>
+    <option value="image">Read from binary</option>
+    <option value="editable">Fixed values</option>
+    <option value="unknown">Imported source</option>
+  </select></label>
+  <label>Axis name<input name="description" maxlength="120"></label>
+  <label>Display units<input name="units" maxlength="32"></label>
+  <label>Decimal places<input name="precision" type="number" min="0" max="12" step="1"></label>
+  <label data-source="image">Address (hex)<input name="address" maxlength="10" spellcheck="false"></label>
+  <label data-source="image">Cell type<select name="type">
+    <option value="u8">Unsigned 8-bit</option><option value="s8">Signed 8-bit</option>
+    <option value="u16">Unsigned 16-bit</option><option value="s16">Signed 16-bit</option>
+    <option value="u32">Unsigned 32-bit</option><option value="s32">Signed 32-bit</option>
+    <option value="f32">Float 32-bit</option>
+  </select></label>
+  <label data-source="image">Byte order<select name="endian">
+    <option value="little">Lo–Hi (little-endian)</option><option value="big">Hi–Lo (big-endian)</option>
+  </select></label>
+  <label data-source="image">Storage mode<select name="stored">
+    <option value="absolute">Absolute values</option><option value="add">Additive deltas</option>
+    <option value="subtract">Subtractive deltas</option><option value="backwards">Reverse order</option>
+  </select></label>
+  <label data-source="image">Scale factor<input name="factor" type="number" step="any"></label>
+  <label data-source="image">Value offset<input name="offset" type="number" step="any"></label>
+  <label class="map-checkbox" data-source="image"><input name="reciprocal" type="checkbox"> Reciprocal scaling</label>
+  <label class="wide-field" data-source="editable">Fixed values (separate with spaces or commas)
+    <textarea name="values" rows="3" spellcheck="false"></textarea>
+  </label>
+</template>
 <script src="core.js"></script><script src="plot.js"></script><script src="app.js"></script></html>

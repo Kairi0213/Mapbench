@@ -69,7 +69,8 @@ function axisPoints(axis, count, bytes, base = 0) {
 
 function mapAxes(map) {
   const meaningful = axis => axis?.source === "image" || axis?.source === "editable";
-  if (map.inverse && ((map.rows === 1 && map.cols > 1 && !meaningful(map.x) && meaningful(map.y)) ||
+  if (map.axisOrder !== "display" && map.inverse &&
+      ((map.rows === 1 && map.cols > 1 && !meaningful(map.x) && meaningful(map.y)) ||
       (map.cols === 1 && map.rows > 1 && !meaningful(map.y) && meaningful(map.x)))) {
     return {x:map.y,y:map.x};
   }
