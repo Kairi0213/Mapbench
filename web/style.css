@@ -141,6 +141,7 @@ td.heat-cell input{color:var(--ink)}
 #patch-editor::backdrop{background:#1119}
 #patch-editor h2{font-size:16px;margin:0 0 12px}
 .patch-help{font-size:12px;color:var(--muted)}
+#patch-software-status{margin:0}
 #patch-error{border-left:2px solid var(--accent);padding-left:7px}
 #patch-editor{width:460px;max-height:calc(100vh - 32px)}
 #patch-table-list{margin:10px 0 0;padding:5px 8px;border:1px solid var(--line);min-width:0}

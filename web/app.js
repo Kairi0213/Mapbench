@@ -1146,7 +1146,19 @@ function openPatchEditor() {
   if (!state.original || state.demo) {alert("Open a binary to create a patch.");return;}
   const editor=$("patch-editor");
   if (editor.open) return;
-  const result=$("patch-form").elements.namedItem("result");
+  const fields=$("patch-form").elements;
+  const result=fields.namedItem("result");
+  const detected=findSoftwareNumbers(state.original);
+  fields.namedItem("patchName").value="";
+  fields.namedItem("software").value=detected.length===1 ? detected[0] : "";
+  $("patch-software-options").replaceChildren(...detected.slice(0,20).map(value=>{
+    const option=element("option");
+    option.value=value;
+    return option;
+  }));
+  $("patch-software-status").textContent=detected.length===1 ? "Detected in the original binary." :
+    detected.length ? "Multiple possible SW numbers found. Select or enter the correct one." :
+      "No recognized SW number found. Enter it manually.";
   result.querySelector('[value="comparison"]').disabled=!state.comparison;
   result.value=state.comparison && !state.history.length ? "comparison" : "edited";
   refreshPatchTables();
@@ -1160,6 +1172,8 @@ async function savePatch(event) {
   error.hidden=true;
   try {
     const result=patchResult(fields.get("result"));
+    const name=fields.get("patchName").trim();
+    if (!name) throw Error("Enter a patch name.");
     if (!state.original || !result) throw Error("Open the source and result binaries first.");
     const tables=changedPatchTables(result);
     const selection=fields.getAll("table").map(index=>tables.get(Number(index))).filter(Boolean);
@@ -1168,10 +1182,11 @@ async function savePatch(event) {
     for (const {spans} of selection) {
       for (const {start,length} of spans) masked.set(result.subarray(start,start+length),start);
     }
-    const patch=await buildPatch(state.original,masked,fields.get("software").trim());
+    const patch=await buildPatch(state.original,masked,fields.get("software").trim(),name);
     $("patch-editor").close();
     status(patch.embedded ? "Patch checks embedded SW "+patch.software : "Patch requires the exact source binary");
-    native("savePatch",{name:patch.software.replace(/\s+/g,"-")+".mbpatch",data:toBase64(patch.bytes)});
+    const filename=patch.name.replace(/\.mbpatch$/i,"").replace(/[\\/:*?"<>|]/g,"-").replace(/\.+$/,"").trim() || "Patch";
+    native("savePatch",{name:filename+".mbpatch",data:toBase64(patch.bytes)});
   } catch (failure) {
     error.textContent=failure.message;
     error.hidden=false;
@@ -1192,9 +1207,10 @@ async function applyPatchFile(name,data) {
     activeScan=null;
     const chunks=patch.ranges.map(({start,before})=>({offset:start,previous:before}));
     for (const {start,after} of patch.ranges) state.rom.set(after,start);
-    state.history.push({patch:name,chunks});
+    const label=patch.name || name;
+    state.history.push({patch:label,chunks});
     updateWindows();
-    status("Applied "+name+" · SW "+patch.software+" · "+patch.changed.toLocaleString()+" changed bytes");
+    status("Applied "+label+" · SW "+patch.software+" · "+patch.changed.toLocaleString()+" changed bytes");
   } catch (failure) {
     status(failure.message);
     alert(failure.message);

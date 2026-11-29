@@ -112,7 +112,11 @@
   <form id="patch-form">
     <h2 id="patch-title">Export Patch</h2>
     <div class="map-fields">
-      <label class="wide-field">SW number<input name="software" maxlength="64" required spellcheck="false" autocomplete="off"></label>
+      <label class="wide-field">Patch name<input name="patchName" maxlength="100" required></label>
+      <label class="wide-field">SW number<input name="software" maxlength="64" required spellcheck="false" autocomplete="off"
+        list="patch-software-options" aria-describedby="patch-software-status"></label>
+      <datalist id="patch-software-options"></datalist>
+      <p class="wide-field patch-help" id="patch-software-status"></p>
       <label class="wide-field">Patch result<select name="result">
         <option value="edited">Current edited binary</option>
         <option value="comparison">Comparison binary</option>
