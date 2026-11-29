@@ -11,12 +11,18 @@ bar, resize it from the lower-right corner, or choose Tile Windows.
 Double-click a value and press Return to apply the edit. Undo restores
 the previous bytes. Export Binary saves a new binary file.
 
+Choose Compare Binary to load a second file. Both files use the same
+Binary Base. The sidebar shows maps with different cells or binary-backed
+axes. Open a result to tile the editable primary and read-only comparison
+side by side. Clear restores the full map list.
+
 A KP pack defines map addresses, dimensions, and scaling. Choose the
 binary for the exact software version the pack describes. For a partial
 read, enter its starting map address in Binary Base and click Apply.
 Exports retain the input file size and patch its local byte offsets.
 
 This build supports the unencrypted KP variants decoded by xdfkit.
-Inverse map layouts are listed but cannot be edited. Binary export
+Inverse maps with a single row or column are editable. Other inverse maps
+are listed as unsupported in the table editor. Binary export
 writes byte edits without ECU checksum correction. ECU flashing is
 outside this app. The app is locally signed and is not notarized.

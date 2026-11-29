@@ -25,6 +25,9 @@ aside{display:flex;flex-direction:column;background:#17222d;border-right:1px sol
 small{color:var(--muted);font:11px ui-monospace,monospace}
 #search{margin:0 12px 12px;padding:7px 8px;background:#101a24;border:1px solid #344856;border-radius:6px;min-width:0}
 #list{overflow:auto}
+.comparison-controls{display:flex;gap:4px;margin:0 12px 10px}
+.comparison-controls button{flex:1;min-width:0}
+#comparison-summary{margin:0 12px 10px;color:var(--muted);font-size:11px;line-height:1.4;overflow-wrap:anywhere}
 .map{display:block;text-align:left;border:0;border-radius:0;width:100%;padding:8px 12px;background:transparent;border-bottom:1px solid #23333d}
 .map[aria-pressed=true]{box-shadow:inset 3px 0 var(--accent);background:#233b42}
 .map strong,.map small{display:block;overflow:hidden;text-overflow:ellipsis}
@@ -56,6 +59,7 @@ td{min-width:64px;background:#192d39}
 td.editable{cursor:text}
 td.editable:hover{outline:1px solid var(--accent);outline-offset:-1px}
 td.changed{color:#ffe1a2;box-shadow:inset 0 -2px #f2d092}
+.comparison-difference{outline:1px solid #c4a3ff;outline-offset:-2px}
 td input{width:82px;background:#0e1620;border:1px solid var(--accent);padding:1px 2px;text-align:right}
 .grip{position:absolute;right:0;bottom:0;width:15px;height:15px;background:linear-gradient(135deg,transparent 52%,#6e8f9b 53%,#6e8f9b 64%,#192a36 65%,#192a36 76%,#6e8f9b 77%,#6e8f9b 87%,#192a36 88%);cursor:nwse-resize;touch-action:none;z-index:4}
 .hex-controls{display:flex;gap:8px;padding:7px;align-items:center}

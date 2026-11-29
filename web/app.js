@@ -2,7 +2,8 @@
 const $ = id => document.getElementById(id);
 const desk = $("desk");
 const windows = new Map();
-const state = {maps:[], categories:new Map(), rom:null, original:null, history:[], pack:"", bin:"", demo:false, base:0};
+const state = {maps:[], categories:new Map(), rom:null, original:null, history:[], pack:"", bin:"", demo:false, base:0,
+  comparison:null, differences:[]};
 let sequence = 0;
 
 function element(tag, className, text) {
@@ -45,11 +46,16 @@ function heatLegend(low, high, precision) {
   legend.title="Heatmap range";
   return legend;
 }
+function refreshComparison() {
+  state.differences=state.comparison ? state.maps.map(map =>
+    compareMap(map,state.rom,state.comparison.bytes,state.base)) : [];
+}
 function refresh() {
   const query = $("search").value.trim().toLowerCase();
   const list = document.createDocumentFragment();
   let matches = 0;
   for (const [i,map] of state.maps.entries()) {
+    if (state.comparison && state.differences[i] !== true) continue;
     const category = (map.categories || []).map(id => state.categories.get(id)).filter(Boolean).join(" / ");
     if (!([title(map),map.id,map.address,category].join(" ").toLowerCase().includes(query))) continue;
     matches++;
@@ -62,7 +68,8 @@ function refresh() {
     list.append(item);
   }
   if (!matches || matches > 600) list.append(element("p","list-note",
-    matches ? "Showing the first 600 matches. Search to narrow the list." : (state.pack ? "No matching maps." : "No map pack loaded.")));
+    matches ? "Showing the first 600 matches. Search to narrow the list." :
+      (state.pack ? (state.comparison ? "No differing maps match the current view." : "No matching maps.") : "No map pack loaded.")));
   $("list").replaceChildren(list);
   $("count").textContent = matches + " / " + state.maps.length;
   $("files").textContent = [state.bin || "No binary",state.pack || "No pack",
@@ -70,6 +77,14 @@ function refresh() {
   $("undo").disabled = !state.history.length;
   $("export").disabled = !state.rom || state.demo;
   $("hex").disabled = !state.rom;
+  $("compare").disabled = !state.rom || state.demo;
+  $("clear-compare").hidden = !state.comparison;
+  const summary=$("comparison-summary");
+  summary.hidden=!state.comparison;
+  if (state.comparison) {
+    const missing=state.differences.filter(value=>value === null).length;
+    summary.textContent="Against "+state.comparison.name+(missing ? " · "+missing+" unavailable at this base" : "");
+  }
   $("base-form").hidden = !state.rom || state.demo;
   $("tile").disabled = !windows.size;
   desk.querySelector(".empty").hidden = windows.size > 0;
@@ -147,9 +162,11 @@ function createWindow(key,label,width,height) {
   return win;
 }
 function updateWindows() {
+  refreshComparison();
   for (const [key,win] of windows) {
     if (key === "hex") win.render();
-    else drawMap(win,state.maps[key]);
+    else if (typeof key === "number") drawMap(win,state.maps[key]);
+    else if (state.comparison) drawMap(win,state.maps[win.mapIndex],true);
   }
   refresh();
 }
@@ -190,21 +207,24 @@ function editCell(cell, map, offset, value) {
   input.focus();
   input.select();
 }
-function drawMap(win,map) {
+function drawMap(win,map,reference=false) {
   win.meta.classList.remove("has-heat");
+  const rom=reference ? state.comparison.bytes : state.rom;
+  const otherRom=reference ? state.rom : state.comparison?.bytes;
   const {cols,rows} = map;
   const base = address(map.address) - state.base;
   const codec = storage(map.data);
   const precision = map.value?.precision;
-  const layoutOK = !map.inverse && Number.isSafeInteger(rows) && Number.isSafeInteger(cols) &&
+  const layoutOK = (!map.inverse || rows === 1 || cols === 1) &&
+    Number.isSafeInteger(rows) && Number.isSafeInteger(cols) &&
     rows > 0 && cols > 0 && rows*cols <= 50000 && cols <= 1024;
-  const valid = layoutOK && state.rom && codec && Number.isSafeInteger(base) &&
-    base >= 0 && base+rows*cols*codec.width <= state.rom.length;
-  const note = !state.rom ? "Open matching binary to see values"
+  const valid = layoutOK && rom && codec && Number.isSafeInteger(base) &&
+    base >= 0 && base+rows*cols*codec.width <= rom.length;
+  const note = !rom ? "Open matching binary to see values"
     : !layoutOK || !codec ? "Unsupported map layout or cell encoding"
-    : !valid ? "Outside loaded range 0x"+hex(state.base)+"–0x"+hex(state.base+state.rom.length-1)
+    : !valid ? "Outside loaded range 0x"+hex(state.base)+"–0x"+hex(state.base+rom.length-1)
         +" · Check Binary Base for a partial read"
-    : "Double-click a cell to edit · Return to apply";
+    : reference ? "Read-only comparison" : "Double-click a cell to edit · Return to apply";
   win.meta.textContent = [map.address,cols+" × "+rows,map.value?.units,note].filter(Boolean).join("  ·  ");
   if (!layoutOK || !codec) {
     win.content.replaceChildren(element("p","list-note","This map uses an unsupported layout or cell encoding."));
@@ -212,32 +232,48 @@ function drawMap(win,map) {
   }
   const table = element("table");
   const head = table.createTHead().insertRow();
-  const xs=axisPoints(map.x,cols,state.rom,state.base), ys=axisPoints(map.y,rows,state.rom,state.base);
-  const axisUnits = [map.y?.value?.units,map.x?.value?.units].filter(Boolean).join(" / ");
+  const axes=mapAxes(map);
+  const xs=axisPoints(axes.x,cols,rom,state.base), ys=axisPoints(axes.y,rows,rom,state.base);
+  const referenceX=otherRom ? axisPoints(axes.x,cols,otherRom,state.base) : [];
+  const referenceY=otherRom ? axisPoints(axes.y,rows,otherRom,state.base) : [];
+  function axisLabel(value, reference, axis) {
+    const precision=axis?.value?.precision;
+    const label=element("th",null,format(value,precision));
+    if (Number.isFinite(value) && Number.isFinite(reference) && value !== reference) {
+      label.classList.add("comparison-difference");
+      label.title="Other binary: "+format(reference,precision);
+    }
+    return label;
+  }
+  const axisUnits = [axes.y?.value?.units,axes.x?.value?.units].filter(Boolean).join(" / ");
   head.append(element("th",null,axisUnits || "Y / X"));
-  for (let c=0; c<cols; c++) head.append(element("th",null,format(xs[c],map.x?.value?.precision)));
+  for (let c=0; c<cols; c++) head.append(axisLabel(xs[c],referenceX[c],axes.x));
   const body = table.createTBody();
   const heatCells = [];
   let low=Infinity, high=-Infinity;
   for (let r=0; r<rows; r++) {
     const row=body.insertRow();
-    row.append(element("th",null,format(ys[r],map.y?.value?.precision)));
+    row.append(axisLabel(ys[r],referenceY[r],axes.y));
     for (let c=0; c<cols; c++) {
       const offset=base+(r*cols+c)*codec.width;
-      const raw=valid ? readRaw(state.rom,offset,codec) : NaN;
+      const raw=valid ? readRaw(rom,offset,codec) : NaN;
       const value=scaled(raw,map.value?.conversion);
       const cell=row.insertCell();
       cell.textContent = format(value,precision);
       if (!valid || !Number.isFinite(value)) continue;
-      cell.className = "editable";
       heatCells.push({cell,value});
       low=Math.min(low,value);
       high=Math.max(high,value);
-      cell.tabIndex = 0;
-      const changed = state.rom.subarray(offset,offset+codec.width)
-        .some((byte,i) => byte !== state.original[offset+i]);
-      cell.classList.toggle("changed",changed);
       cell.title = "Map address 0x"+hex(offset+state.base)+" · file offset 0x"+hex(offset)+" · raw "+raw;
+      if (otherRom && compareBytes(rom,otherRom,offset,codec.width)) {
+        cell.classList.add("comparison-difference");
+        const other=readRaw(otherRom,offset,codec);
+        cell.title+=" · other binary "+format(scaled(other,map.value?.conversion),precision);
+      }
+      if (reference) continue;
+      cell.classList.add("editable");
+      cell.tabIndex = 0;
+      cell.classList.toggle("changed",compareBytes(rom,state.original,offset,codec.width));
       cell.ondblclick = () => editCell(cell,map,offset,value);
       cell.onkeydown = e => {
         if (e.key === "Enter" && e.target === cell) editCell(cell,map,offset,value);
@@ -257,8 +293,24 @@ function drawMap(win,map) {
 }
 function showMap(i) {
   const map=state.maps[i];
+  const name=title(map);
+  const width=Math.min(830,95+map.cols*72), height=Math.min(560,102+map.rows*25);
+  if (state.comparison && state.differences[i] === true) {
+    const primary=createWindow(i,name,width,height);
+    const reference=createWindow("reference:"+i,name,width,height);
+    reference.mapIndex=i;
+    const half=Math.floor(desk.clientWidth/2);
+    bounds(primary,4,4,half-8,height);
+    bounds(reference,half+4,4,desk.clientWidth-half-8,height);
+    drawMap(primary,map);
+    drawMap(reference,map,true);
+    primary.root.querySelector(".title strong").textContent="Primary · "+name;
+    reference.root.querySelector(".title strong").textContent="Comparison · "+name;
+    focus(primary);
+    return;
+  }
   if (windows.has(i)) {focus(windows.get(i));return;}
-  const win=createWindow(i,title(map),Math.min(830,95+map.cols*72),Math.min(560,102+map.rows*25));
+  const win=createWindow(i,name,width,height);
   drawMap(win,map);
 }
 function showHex() {
@@ -314,6 +366,13 @@ function showHex() {
 function dropMapWindows() {
   for (const key of Array.from(windows.keys())) if (key !== "hex") closeWindow(key);
 }
+function clearComparison() {
+  state.comparison=null;
+  for (const [key,win] of windows) {
+    if (typeof key === "string" && key.startsWith("reference:")) closeWindow(key);
+    if (typeof key === "number") win.root.querySelector(".title strong").textContent=title(state.maps[key]);
+  }
+}
 function acceptReplacement() {
   return !state.history.length || state.demo || confirm("Discard edits to the open binary?");
 }
@@ -331,6 +390,8 @@ function demo() {
   state.original=state.rom.slice();
   state.history=[];
   state.base=0;
+  state.comparison=null;
+  state.differences=[];
   state.demo=true;
   state.bin="Synthetic ROM";
   state.pack="Demo pack";
@@ -356,6 +417,7 @@ function receive(type,a,b) {
     state.maps=b.objects;
     state.categories=new Map(b.categories.map(category=>[category.id,category.name]));
     $("search").value="";
+    refreshComparison();
     status("Imported "+state.maps.length.toLocaleString()+" maps from "+a);
   } else if (type === "binary") {
     if (state.demo) {
@@ -367,9 +429,15 @@ function receive(type,a,b) {
     state.bin=a;
     state.history=[];
     state.base=0;
+    clearComparison();
     $("base").value="0x0";
     status("Opened "+a);
     updateWindows();
+  } else if (type === "comparison") {
+    if (!state.rom || state.demo) return;
+    state.comparison={name:a,bytes:Uint8Array.from(atob(b),char=>char.charCodeAt(0))};
+    updateWindows();
+    status("Comparing against "+a+" at the same binary base");
   } else {
     status(a);
     if (type === "error") alert(a);
@@ -379,6 +447,12 @@ function receive(type,a,b) {
 $("search").oninput=refresh;
 $("bin").onclick=()=>{if(acceptReplacement()) native("openBIN");};
 $("kp").onclick=()=>native("openKP");
+$("compare").onclick=()=>native("openComparison");
+$("clear-compare").onclick=()=>{
+  clearComparison();
+  updateWindows();
+  status("Comparison cleared");
+};
 $("base-form").onsubmit=event=>{
   event.preventDefault();
   if (!state.rom || state.demo) return;
