@@ -108,13 +108,10 @@ function refresh() {
     state.mapsDirty ? "Unsaved map definitions" : "",
     state.history.length ? state.history.length+" edits" : ""].filter(Boolean).join("  ·  ");
   $("save-maps").disabled = !state.pack && !state.mapsDirty;
-  $("scan-tables").disabled = !state.rom || Boolean(state.comparison) || Boolean(activeScan);
-  $("scan-tables").textContent=activeScan ? "Scanning…" : "Recognize Tables";
   $("undo").disabled = !state.history.length;
   $("export").disabled = !state.rom;
   $("hex").disabled = !state.rom;
-  $("compare").disabled = !state.rom;
-  $("clear-compare").hidden = !state.comparison;
+  $("comparison-controls").hidden = !state.comparison;
   const summary=$("comparison-summary");
   summary.hidden=!state.comparison;
   if (state.comparison) {
@@ -1184,6 +1181,17 @@ async function applyPatchFile(name,data) {
   }
 }
 function receive(type,a,b) {
+  if (type==="recognizeTables") {
+    if (!state.rom) alert("Open a binary before recognizing tables.");
+    else if (state.comparison) alert("Clear the comparison before recognizing tables.");
+    else scanForUnknownTables();
+    return;
+  }
+  if (type==="chooseComparison") {
+    if (!state.rom) alert("Open the primary binary first.");
+    else native("openComparison");
+    return;
+  }
   if (type==="createPatch") {openPatchEditor();return;}
   if (type==="choosePatch") {
     if (!state.rom) alert("Open the target binary first.");
@@ -1248,7 +1256,6 @@ applyTheme(window.mapbenchTheme);
 $("bin").onclick=()=>{if(acceptReplacement()) native("openBIN");};
 $("kp").onclick=()=>{if(acceptMapReplacement()) native("openKP");};
 $("new-map").onclick=()=>openMapEditor();
-$("scan-tables").onclick=scanForUnknownTables;
 $("cancel-map").onclick=()=>$("map-editor").close();
 $("map-form").onsubmit=saveMapDefinition;
 $("patch-form").onsubmit=savePatch;
@@ -1263,7 +1270,6 @@ $("save-maps").onclick=()=>{
   const name=state.pack.replace(/\.(kp|json)$/i,"")+".json";
   native("saveMaps",{name,data:JSON.stringify(document,null,2)});
 };
-$("compare").onclick=()=>native("openComparison");
 $("clear-compare").onclick=()=>{
   clearComparison();
   updateWindows();
