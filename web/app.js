@@ -117,10 +117,38 @@ function focus(win) {
 }
 function bounds(win, x, y, w, h) {
   w = Math.min(desk.clientWidth, Math.max(230,w));
-  h = Math.min(desk.clientHeight, Math.max(110,h));
+  win.root.style.width=w+"px";
+  const titleHeight=Math.max(35,win.bar.offsetHeight);
+  h = Math.min(desk.clientHeight,win.minimized ? titleHeight+2 : Math.max(titleHeight+75,h));
   x = Math.min(Math.max(0,x),Math.max(0,desk.clientWidth-w));
   y = Math.min(Math.max(0,y),Math.max(0,desk.clientHeight-h));
   Object.assign(win.root.style,{left:x+"px",top:y+"px",width:w+"px",height:h+"px"});
+}
+function titleWidth(win) {
+  const sample=element("strong","title-measure",win.label.textContent);
+  win.bar.append(sample);
+  const width=sample.getBoundingClientRect().width;
+  sample.remove();
+  return Math.ceil(width)+126;
+}
+function windowBounds(win) {
+  const style=win.root.style;
+  return [style.left,style.top,style.width,style.height].map(value=>Number.parseFloat(value));
+}
+function setMinimized(win,minimized) {
+  if (win.minimized === minimized) return;
+  const [x,y,w,h]=windowBounds(win);
+  if (minimized) {
+    win.expandedHeight=h;
+    win.restore=null;
+  }
+  win.minimized=minimized;
+  win.root.classList.toggle("minimized",minimized);
+  win.minimize.textContent=minimized ? "+" : "−";
+  const label=minimized ? "Restore minimized window" : "Minimize window";
+  win.minimize.title=label;
+  win.minimize.setAttribute("aria-label",label);
+  bounds(win,x,y,w,minimized ? h : win.expandedHeight);
 }
 function tile() {
   const count = windows.size;
@@ -141,7 +169,7 @@ function drag(handle,win,resize) {
     event.preventDefault();
     focus(win);
     handle.setPointerCapture(event.pointerId);
-    const {offsetLeft:x,offsetTop:y,offsetWidth:w,offsetHeight:h} = win.root;
+    const [x,y,w,h]=windowBounds(win);
     const startX=event.clientX, startY=event.clientY;
     handle.onpointermove = e => {
       const dx=e.clientX-startX, dy=e.clientY-startY;
@@ -158,16 +186,22 @@ function closeWindow(key) {
 }
 function createWindow(key,label,width,height) {
   const existing = windows.get(key);
-  if (existing) { focus(existing); return existing; }
+  if (existing) {
+    existing.label.textContent=label;
+    setMinimized(existing,false);
+    focus(existing);
+    return existing;
+  }
   const root = element("article","frame"), bar = element("div","title");
   const meta = element("div","meta"), content = element("div","scroll");
   const grip = element("div","grip");
-  const win = {root,meta,content};
-  let restore = null;
-  bar.append(element("strong",null,label),button("□","Maximize or restore",() => {
-    if (restore) { bounds(win,...restore); restore=null; }
+  const win = {root,bar,meta,content,label:element("strong",null,label),minimized:false,restore:null};
+  win.minimize=button("−","Minimize window",()=>setMinimized(win,!win.minimized));
+  bar.append(win.label,win.minimize,button("□","Maximize or restore",() => {
+    setMinimized(win,false);
+    if (win.restore) { bounds(win,...win.restore); win.restore=null; }
     else {
-      restore=[root.offsetLeft,root.offsetTop,root.offsetWidth,root.offsetHeight];
+      win.restore=windowBounds(win);
       bounds(win,0,0,desk.clientWidth,desk.clientHeight);
     }
   }),button("×","Close window",() => closeWindow(key)));
@@ -175,7 +209,7 @@ function createWindow(key,label,width,height) {
   root.addEventListener("pointerdown",() => focus(win));
   desk.append(root);
   const shift = 16 + (windows.size % 10) * 28;
-  bounds(win,shift,shift,width,height);
+  bounds(win,shift,shift,Math.max(width,titleWidth(win)),height);
   windows.set(key,win);
   drag(bar,win,false);
   drag(grip,win,true);
@@ -317,25 +351,36 @@ function showMap(i) {
   const name=title(map);
   const width=Math.min(830,95+map.cols*72), height=Math.min(560,102+map.rows*25);
   if (state.comparison && state.differences[i] === true) {
-    const primary=createWindow(i,name,width,height);
-    const reference=createWindow("reference:"+i,name,width,height);
+    const primary=createWindow(i,"Primary · "+name,width,height);
+    const reference=createWindow("reference:"+i,"Comparison · "+name,width,height);
     reference.mapIndex=i;
-    const half=Math.floor(desk.clientWidth/2);
+    primary.restore=reference.restore=null;
+    const primaryWidth=Math.max(230,titleWidth(primary))+8;
+    const referenceWidth=Math.max(230,titleWidth(reference))+8;
+    const middle=Math.floor(desk.clientWidth/2);
+    const half=primaryWidth+referenceWidth <= desk.clientWidth
+      ? Math.max(primaryWidth,Math.min(middle,desk.clientWidth-referenceWidth)) : middle;
     bounds(primary,4,4,half-8,height);
     bounds(reference,half+4,4,desk.clientWidth-half-8,height);
     drawMap(primary,map);
     drawMap(reference,map,true);
-    primary.root.querySelector(".title strong").textContent="Primary · "+name;
-    reference.root.querySelector(".title strong").textContent="Comparison · "+name;
     focus(primary);
     return;
   }
-  if (windows.has(i)) {focus(windows.get(i));return;}
+  if (windows.has(i)) {
+    setMinimized(windows.get(i),false);
+    focus(windows.get(i));
+    return;
+  }
   const win=createWindow(i,name,width,height);
   drawMap(win,map);
 }
 function showHex() {
-  if (windows.has("hex")) {focus(windows.get("hex"));return;}
+  if (windows.has("hex")) {
+    setMinimized(windows.get("hex"),false);
+    focus(windows.get("hex"));
+    return;
+  }
   const win=createWindow("hex","Binary hex view",690,490);
   win.meta.classList.add("has-heat");
   const form=element("form","hex-controls"), input=element("input"), label=element("label",null,"File offset (hex)");
@@ -512,8 +557,8 @@ $("export").onclick=()=>{
 };
 window.addEventListener("resize",()=>{
   for(const win of windows.values()) {
-    const {offsetLeft,offsetTop,offsetWidth,offsetHeight}=win.root;
-    bounds(win,offsetLeft,offsetTop,offsetWidth,offsetHeight);
+    if (win.restore) bounds(win,0,0,desk.clientWidth,desk.clientHeight);
+    else bounds(win,...windowBounds(win));
   }
 });
 refresh();
