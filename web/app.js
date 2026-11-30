@@ -6,6 +6,7 @@ const collapsedFolders = new Set();
 const state = {maps:[], categories:new Map(), rom:null, original:null, history:[], pack:"", bin:"", base:0,
   comparison:null, differences:[], mapsDirty:false};
 let sequence = 0;
+let filterExtents=new WeakMap();
 let activeScan=null;
 const candidateFolder="Recognized unknown tables";
 
@@ -59,14 +60,55 @@ function refreshComparison() {
   state.differences=state.comparison ? state.maps.map(map =>
     map && !map.candidate ? compareMap(map,state.rom,state.comparison.bytes,state.base) : undefined) : [];
 }
+function mapExtents(map) {
+  if (filterExtents.has(map)) return filterExtents.get(map);
+  const codec=storage(map.data), start=address(map.address)-state.base, count=map.rows*map.cols;
+  const rom=state.rom;
+  let result=null;
+  if (rom && codec && Number.isSafeInteger(start) && start>=0 && Number.isSafeInteger(count) &&
+      count>0 && start+count*codec.width<=rom.length) {
+    let low=Infinity, high=-Infinity;
+    for (let i=0;i<count;i++) {
+      const value=scaled(readRaw(rom,start+i*codec.width,codec),map.value?.conversion);
+      if (!Number.isFinite(value)) continue;
+      low=Math.min(low,value);
+      high=Math.max(high,value);
+    }
+    if (Number.isFinite(low)) {
+      const precision=map.value?.precision;
+      const min=Number(format(low,precision)), max=Number(format(high,precision));
+      result={min,max,span:Number(format(max-min,precision))};
+    }
+  }
+  filterExtents.set(map,result);
+  return result;
+}
+function currentMapFilters() {
+  const inputs=Array.from($("map-filter-form").querySelectorAll("input"));
+  return Object.fromEntries(inputs.filter(input=>input.value!=="" && input.validity.valid)
+    .map(input=>[input.name,input.valueAsNumber]));
+}
+function matchesMapFilters(map,filters) {
+  if (filters.cols!==undefined && map.cols!==filters.cols) return false;
+  if (filters.rows!==undefined && map.rows!==filters.rows) return false;
+  const {min,max,minSpan,maxSpan}=filters;
+  if ([min,max,minSpan,maxSpan].every(value=>value===undefined)) return true;
+  const range=mapExtents(map);
+  return Boolean(range && (min===undefined || range.min>=min) && (max===undefined || range.max<=max) &&
+    (minSpan===undefined || range.span>=minSpan) && (maxSpan===undefined || range.span<=maxSpan));
+}
 function refresh() {
   const query = $("search").value.trim().toLowerCase();
+  const filters=currentMapFilters();
+  const count=Object.keys(filters).length;
+  $("filter-count").textContent=count ? count+" active" : "";
   const list = document.createDocumentFragment();
   const folders = new Map();
   let matches = 0;
   for (const [i,map] of state.maps.entries()) {
     if (!map) continue;
     if (state.comparison && state.differences[i] !== true) continue;
+    if (!matchesMapFilters(map,filters)) continue;
     const category = map.candidate ? candidateFolder :
       (map.categories || []).map(id => state.categories.get(id)).filter(Boolean).join(" / ");
     if (!([title(map),map.id,map.address,category].join(" ").toLowerCase().includes(query))) continue;
@@ -85,13 +127,13 @@ function refresh() {
   }
   for (const [name,items] of folders) {
     const folder=element("details","map-folder");
-    folder.open=Boolean(query) || !collapsedFolders.has(name);
+    folder.open=Boolean(query || count) || !collapsedFolders.has(name);
     const heading=element("summary");
     heading.append(element("span","folder-name",name),element("small",null,String(items.length)));
     heading.onclick=event=>{
       event.preventDefault();
       folder.open=!folder.open;
-      if (!query) {
+      if (!query && !count) {
         if (folder.open) collapsedFolders.delete(name);
         else collapsedFolders.add(name);
       }
@@ -255,8 +297,10 @@ function createWindow(key,label,width,height) {
     win.mapIndex=key;
     win.addCandidate=button("Add to Map Pack","Add to Map Pack",()=>promoteCandidate(key));
     win.addCandidate.hidden=true;
+    win.bulkEdit=button("Bulk Edit…","Bulk Edit",()=>openBulkEditor(win));
+    win.bulkEdit.hidden=true;
     const actions=element("div","map-definition-actions");
-    actions.append(button("Edit","Edit map definition",()=>openMapEditor(key)),
+    actions.append(win.bulkEdit,button("Edit","Edit map definition",()=>openMapEditor(key)),
       button("Remove","Remove map definition",()=>removeMap(key)),win.addCandidate);
     tools.append(actions);
   }
@@ -281,6 +325,7 @@ function refreshView(win) {
   for (const [view,control] of win.viewButtons) control.setAttribute("aria-pressed",view===win.view);
 }
 function updateWindows() {
+  filterExtents=new WeakMap();
   refreshComparison();
   for (const [key,win] of windows) {
     if (key === "hex") win.render();
@@ -342,38 +387,38 @@ function editorSeed(event) {
   return !event.ctrlKey && !event.metaKey && !event.altKey && /^[0-9.+−-]$/.test(event.key)
     ? event.key : undefined;
 }
-function bindValueEditor(cell,value,label,apply) {
+function bindValueEditor(cell,value,label,apply,restoreFocus) {
   cell.classList.add("editable");
   cell.tabIndex=0;
-  cell.ondblclick=()=>editValue(cell,value,label,apply);
+  cell.ondblclick=()=>editValue(cell,value,label,apply,undefined,restoreFocus);
   cell.onkeydown=event=>{
     if (event.target!==cell) return;
     const seed=editorSeed(event);
     if (event.key==="Enter" || event.key==="F2" || seed!==undefined) {
       event.preventDefault();
-      editValue(cell,value,label,apply,seed);
+      editValue(cell,value,label,apply,seed,restoreFocus);
     }
   };
 }
-function bindMapGrid(win,entries,rows,cols,map,codec) {
+function gridSelectionIndices(selection,cols) {
+  const firstRow=Math.min(Math.floor(selection.anchor/cols),Math.floor(selection.active/cols));
+  const lastRow=Math.max(Math.floor(selection.anchor/cols),Math.floor(selection.active/cols));
+  const firstCol=Math.min(selection.anchor%cols,selection.active%cols);
+  const lastCol=Math.max(selection.anchor%cols,selection.active%cols);
+  const indices=[];
+  for (let row=firstRow;row<=lastRow;row++) {
+    for (let col=firstCol;col<=lastCol;col++) indices.push(row*cols+col);
+  }
+  return indices;
+}
+function bindMapGrid(win,entries,rows,cols,map,headers) {
   const dimensions=rows+"x"+cols;
   if (win.grid?.dimensions!==dimensions) win.grid={dimensions,anchor:0,active:0};
   const selection=win.grid;
   let painted=[], dragAnchor=null, tabCell=null;
-  function selectedIndices() {
-    const firstRow=Math.min(Math.floor(selection.anchor/cols),Math.floor(selection.active/cols));
-    const lastRow=Math.max(Math.floor(selection.anchor/cols),Math.floor(selection.active/cols));
-    const firstCol=Math.min(selection.anchor%cols,selection.active%cols);
-    const lastCol=Math.max(selection.anchor%cols,selection.active%cols);
-    const indices=[];
-    for (let row=firstRow;row<=lastRow;row++) {
-      for (let col=firstCol;col<=lastCol;col++) indices.push(row*cols+col);
-    }
-    return indices;
-  }
   function paint() {
     for (const index of painted) entries[index].cell.classList.remove("grid-selected","grid-active");
-    painted=selectedIndices();
+    painted=gridSelectionIndices(selection,cols);
     for (const index of painted) entries[index].cell.classList.add("grid-selected");
     const active=entries[selection.active].cell;
     active.classList.add("grid-active");
@@ -387,10 +432,26 @@ function bindMapGrid(win,entries,rows,cols,map,codec) {
     paint();
     entries[active].cell.focus();
   }
+  for (const [axis,cells] of Object.entries(headers)) {
+    for (const [index,cell] of cells.entries()) {
+      cell.addEventListener("keydown",event=>{
+        if (event.target!==cell) return;
+        const step=axis==="x" ? {ArrowLeft:-1,ArrowRight:1}[event.key] :
+          {ArrowUp:-1,ArrowDown:1}[event.key];
+        if (step) {
+          event.preventDefault();
+          cells[Math.max(0,Math.min(cells.length-1,index+step))].focus();
+        } else if (axis==="x" ? event.key==="ArrowDown" : event.key==="ArrowRight") {
+          event.preventDefault();
+          move(axis==="x" ? index : index*cols);
+        }
+      });
+    }
+  }
   function startEdit(index,seed) {
     if (!entries[index].editable) return;
     if (!painted.includes(index)) move(index);
-    const targets=selectedIndices().map(i=>entries[i]);
+    const targets=gridSelectionIndices(selection,cols).map(i=>entries[i]);
     if (targets.some(entry=>!entry.editable)) {status("Select only editable cells.");return;}
     editValue(entries[index].cell,entries[index].value,"Cell value",next=>{
       const bytes=encode(next,map.data,map.value?.conversion);
@@ -426,6 +487,10 @@ function bindMapGrid(win,entries,rows,cols,map,codec) {
       const direction={ArrowLeft:[0,-1],ArrowRight:[0,1],ArrowUp:[-1,0],ArrowDown:[1,0]}[event.key];
       if (direction) {
         event.preventDefault();
+        if (!event.ctrlKey && !event.shiftKey) {
+          if (event.key==="ArrowUp" && index<cols) {headers.x[index].focus();return;}
+          if (event.key==="ArrowLeft" && index%cols===0) {headers.y[Math.floor(index/cols)].focus();return;}
+        }
         const row=Math.max(0,Math.min(rows-1,Math.floor(index/cols)+direction[0]));
         const col=Math.max(0,Math.min(cols-1,index%cols+direction[1]));
         move(row*cols+col,event.ctrlKey || event.shiftKey ? selection.anchor : row*cols+col);
@@ -439,6 +504,96 @@ function bindMapGrid(win,entries,rows,cols,map,codec) {
     };
   }
   paint();
+}
+let bulkContext=null;
+function bulkTarget(map) {
+  if (!map || map.candidate) return null;
+  const codec=storage(map.data), start=address(map.address)-state.base;
+  if (!codec || !state.rom || !Number.isSafeInteger(start) || start<0 ||
+      start+map.rows*map.cols*codec.width>state.rom.length) return null;
+  return {map,codec,start};
+}
+function openBulkEditor(win) {
+  const source=bulkTarget(state.maps[win.mapIndex]);
+  if (!source || !win.grid) return;
+  const {rows,cols}=source.map;
+  const choices=new Map();
+  for (const [index,map] of state.maps.entries()) {
+    if (index===win.mapIndex || map?.rows!==rows || map.cols!==cols) continue;
+    const target=bulkTarget(map);
+    if (target) choices.set(index,target);
+  }
+  if (!choices.size) {status("No other editable maps have this size.");return;}
+  const indices=gridSelectionIndices(win.grid,cols);
+  bulkContext={win,source,choices,indices,rom:state.rom,base:state.base};
+  $("bulk-summary").textContent=title(source.map)+" · "+cols+" × "+rows+" · "+indices.length+
+    (indices.length===1 ? " selected cell" : " selected cells");
+  const list=$("bulk-maps");
+  list.replaceChildren();
+  for (const [index,{map}] of choices) {
+    const label=element("label"), check=element("input");
+    check.type="checkbox";
+    check.name="bulkTarget";
+    check.value=index;
+    label.append(check,element("span",null,title(map)),element("small",null,map.address));
+    list.append(label);
+  }
+  const field=$("bulk-form").elements.namedItem("bulkValue");
+  field.value="";
+  $("bulk-error").hidden=true;
+  $("apply-bulk").disabled=true;
+  $("bulk-editor").showModal();
+  field.focus();
+}
+function applyBulkEdit(event) {
+  event.preventDefault();
+  const fields=new FormData(event.currentTarget);
+  const error=$("bulk-error");
+  try {
+    const context=bulkContext;
+    if (!context || state.rom!==context.rom || state.base!==context.base ||
+        state.maps[context.win.mapIndex]!==context.source.map) {
+      throw Error("The source map or binary changed. Reopen Bulk Edit.");
+    }
+    const indices=fields.getAll("bulkTarget").map(Number);
+    if (!indices.length) throw Error("Select at least one other map.");
+    const value=signedDecimal(fields.get("bulkValue"));
+    if (!Number.isFinite(value)) throw Error("Enter a finite numeric value.");
+    const targets=[context.source];
+    for (const index of indices) {
+      const target=context.choices.get(index);
+      if (!target || state.maps[index]!==target.map) throw Error("A selected map changed. Reopen Bulk Edit.");
+      targets.push(target);
+    }
+    const writes=new Map();
+    for (const {map,codec,start} of targets) {
+      let bytes;
+      try {bytes=encode(value,map.data,map.value?.conversion);}
+      catch (failure) {throw Error(title(map)+": "+failure.message);}
+      for (const index of context.indices) {
+        const offset=start+mapCellOffset(map,Math.floor(index/map.cols),index%map.cols,codec.width);
+        for (const [i,byte] of bytes.entries()) {
+          const existing=writes.get(offset+i);
+          if (existing!==undefined && existing!==byte) throw Error("The selected maps overlap with conflicting byte values.");
+          writes.set(offset+i,byte);
+        }
+      }
+    }
+    const edits=[];
+    for (const offset of [...writes.keys()].sort((a,b)=>a-b)) {
+      const last=edits[edits.length-1];
+      if (last && offset===last.offset+last.bytes.length) last.bytes.push(writes.get(offset));
+      else edits.push({offset,bytes:[writes.get(offset)]});
+    }
+    writeBinaryEdits(edits,"Bulk edit applied to "+targets.length+" maps");
+    $("bulk-editor").close();
+    bulkContext=null;
+    updateWindows();
+    context.win.content.querySelector("td.grid-active")?.focus();
+  } catch (failure) {
+    error.textContent=failure.message;
+    error.hidden=false;
+  }
 }
 function drawMap(win,map,reference=false) {
   refreshView(win);
@@ -455,6 +610,7 @@ function drawMap(win,map,reference=false) {
     rows > 0 && cols > 0 && rows*cols <= 50000 && cols <= 1024;
   const valid = layoutOK && rom && codec && Number.isSafeInteger(base) &&
     base >= 0 && base+rows*cols*codec.width <= rom.length;
+  if (win.bulkEdit) win.bulkEdit.hidden=!valid || map.candidate || hexGrid || win.view!=="Table";
   const note = !rom ? "Open matching binary to see values"
     : !layoutOK || !codec ? "Unsupported map layout or cell encoding"
     : !valid ? "Outside loaded range 0x"+hex(state.base)+"–0x"+hex(state.base+rom.length-1)
@@ -512,6 +668,8 @@ function drawMap(win,map,reference=false) {
   function axisLabel(value, other, axis, index, count, key) {
     const precision=axis?.value?.precision;
     const label=element("th",null,format(value,precision));
+    label.dataset.axisPoint=key+index;
+    label.tabIndex=-1;
     const codec=axis?.source==="image" ? storage(axis.data) : null;
     const start=address(axis?.address);
     const storedIndex=axis?.stored==="backwards" ? count-1-index : index;
@@ -539,21 +697,28 @@ function drawMap(win,map,reference=false) {
           value:{...axis?.value,precision}},axisOrder:"display"};
         state.mapsDirty=true;
         status("Updated "+axisName+" for "+title(map)+" · Save Maps to keep the definition");
-      });
+      },()=>win.content.querySelector('[data-axis-point="'+key+index+'"]')?.focus());
     }
     if (details.length) label.title=details.join(" · ");
     return label;
   }
   const axisUnits = [axes.y,axes.x].map(axis=>axis?.value?.units || axis?.value?.description || "").filter(Boolean).join(" / ");
   head.append(element("th",null,axisUnits || "Y / X"));
-  for (let c=0; c<cols; c++) head.append(axisLabel(xs[c],referenceX[c],axes.x,c,cols,"x"));
+  const headers={x:[],y:[]};
+  for (let c=0; c<cols; c++) {
+    const header=axisLabel(xs[c],referenceX[c],axes.x,c,cols,"x");
+    head.append(header);
+    headers.x.push(header);
+  }
   const body = table.createTBody();
   const heatCells = [];
   const entries=[];
   let low=Infinity, high=-Infinity;
   for (let r=0; r<rows; r++) {
     const row=body.insertRow();
-    row.append(axisLabel(ys[r],referenceY[r],axes.y,r,rows,"y"));
+    const header=axisLabel(ys[r],referenceY[r],axes.y,r,rows,"y");
+    row.append(header);
+    headers.y.push(header);
     for (let c=0; c<cols; c++) {
       const offset=base+mapCellOffset(map,r,c,codec.width);
       const raw=valid ? readRaw(rom,offset,codec) : NaN;
@@ -587,7 +752,7 @@ function drawMap(win,map,reference=false) {
     showHeatLegend(win,low,high,precision,hexGrid ? codec.width*2 : 0);
   }
   const {scrollLeft,scrollTop} = win.content;
-  bindMapGrid(win,entries,rows,cols,map,codec);
+  bindMapGrid(win,entries,rows,cols,map,headers);
   win.content.replaceChildren(table);
   win.content.scrollTo(scrollLeft,scrollTop);
 }
@@ -1260,6 +1425,9 @@ function receive(type,a,b) {
   refresh();
 }
 $("search").oninput=refresh;
+$("map-filter-form").oninput=refresh;
+$("map-filter-form").onsubmit=event=>event.preventDefault();
+$("map-filter-form").onreset=()=>queueMicrotask(refresh);
 function applyTheme(theme) {
   document.documentElement.dataset.theme=theme === "light" ? "light" : "dark";
 }
@@ -1275,6 +1443,11 @@ $("patch-tables").onchange=()=>{
   $("save-patch").disabled=!$("patch-tables").querySelector("input:checked");
 };
 $("cancel-patch").onclick=()=>$("patch-editor").close();
+$("bulk-form").onsubmit=applyBulkEdit;
+$("bulk-maps").onchange=()=>{
+  $("apply-bulk").disabled=!$("bulk-maps").querySelector("input:checked");
+};
+$("cancel-bulk").onclick=()=>$("bulk-editor").close();
 function exportKPAxis(axis,count) {
   if (!axis) return undefined;
   if (axis.source==="image") return {...axis,stored:axis.stored || "absolute"};

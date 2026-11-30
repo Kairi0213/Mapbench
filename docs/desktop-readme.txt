@@ -21,8 +21,13 @@ Use the arrow keys to move between cells. Hold Control or Shift with
 the arrows, or drag across cells, to select a rectangle. Type to start
 an edit, press Return to apply it to the selection, or press Escape to
 cancel. Undo restores the previous bytes in one step.
+Bulk Edit applies a value at the selected row and column positions
+in the open map and any other same-size maps you check.
 Select an X or Y header and type to edit an axis point. Export Binary
 saves binary-backed axis changes. Save Maps saves fixed axis changes.
+From the top or left edge of the grid, press Up or Left to enter an
+axis. The sidebar's Filters match exact dimensions and bounds on the
+displayed minimum, maximum, or span (maximum minus minimum).
 
 Add Map creates a definition. Edit and Remove are in the map window.
 The editor has separate Cells, X / Columns, and Y / Rows tabs. A binary

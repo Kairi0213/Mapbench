@@ -28,6 +28,18 @@
   <aside>
     <div class="aside-head"><strong>Calibration maps</strong><small id="count"></small></div>
     <input type="search" id="search" placeholder="Find a map…" aria-label="Find a map">
+    <details id="map-filters">
+      <summary>Filters <small id="filter-count"></small></summary>
+      <form id="map-filter-form" aria-label="Map filters">
+        <label>Columns<input name="cols" type="number" min="1" placeholder="Any"></label>
+        <label>Rows<input name="rows" type="number" min="1" placeholder="Any"></label>
+        <label>Min ≥<input name="min" type="number" step="any" placeholder="Any"></label>
+        <label>Max ≤<input name="max" type="number" step="any" placeholder="Any"></label>
+        <label>Span ≥<input name="minSpan" type="number" min="0" step="any" placeholder="Any"></label>
+        <label>Span ≤<input name="maxSpan" type="number" min="0" step="any" placeholder="Any"></label>
+        <button id="reset-map-filters" type="reset">Clear Filters</button>
+      </form>
+    </details>
     <div class="map-tools">
       <button id="new-map">Add Map…</button>
       <button id="save-maps">Save Maps…</button>
@@ -139,6 +151,20 @@
     <p id="patch-error" role="alert" hidden></p>
     <div class="map-editor-actions">
       <button id="cancel-patch" type="button">Cancel</button><button id="save-patch" class="primary">Export…</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="bulk-editor" aria-labelledby="bulk-title">
+  <form id="bulk-form">
+    <h2 id="bulk-title">Bulk Edit</h2>
+    <p id="bulk-summary"></p>
+    <div class="map-fields">
+      <label class="wide-field">New value<input name="bulkValue" inputmode="decimal" required autocomplete="off"></label>
+    </div>
+    <fieldset><legend>Also apply to</legend><div id="bulk-maps"></div></fieldset>
+    <p id="bulk-error" role="alert" hidden></p>
+    <div class="map-editor-actions">
+      <button id="cancel-bulk" type="button">Cancel</button><button id="apply-bulk" class="primary">Apply</button>
     </div>
   </form>
 </dialog>
