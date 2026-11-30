@@ -21,6 +21,7 @@ Mapbench is an AI-developed repository created solely to make a quick open-sourc
 - Inspect tables as heatmaps with minimum and maximum values, 2D address traces, and rotatable 3D surfaces. Switch between decimal and hex values, or browse raw bytes in Hex View.
 - Create, edit, and remove map definitions. Configure independent X and Y axes with their own addresses, storage widths, byte order, scaling, and offsets. Edit fixed or binary-backed axis values and work with signed and single-row or single-column maps.
 - Select ranges with the keyboard or mouse on desktop, or with touch on iPhone and iPad. Apply add, multiply, and percentage adjustments, interpolate along either or both axes, bulk-edit same-size maps, and undo binary edits.
+- Toggle **Resample Axis** per map to preview and interpolate table values when editing an X or Y breakpoint. **Restore Stock** reverts the selected cells to the original binary.
 
 ### Analysis and export
 

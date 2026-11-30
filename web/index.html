@@ -69,6 +69,17 @@
     <button>Apply</button>
   </form>
   <span id="status" role="status">Ready</span></footer>
+<dialog id="axis-resample-dialog" aria-labelledby="axis-resample-title">
+  <h2 id="axis-resample-title">Resample Axis</h2>
+  <p id="axis-resample-description"></p>
+  <p>Values beyond the previous breakpoint range use the nearest endpoint.</p>
+  <ul id="axis-resample-samples"></ul>
+  <p id="axis-resample-more"></p>
+  <div class="map-editor-actions">
+    <button id="axis-resample-cancel" type="button" autofocus>Cancel</button>
+    <button id="axis-resample-apply" class="primary" type="button">Apply Resampling</button>
+  </div>
+</dialog>
 <dialog id="revisions-dialog" aria-labelledby="revisions-title">
   <h2 id="revisions-title">Project Revisions</h2>
   <form id="revision-create-form">

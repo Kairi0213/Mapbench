@@ -349,8 +349,13 @@ function createWindow(key,label,width,height) {
     win.adjust=button("Interpolate…","Interpolate selected cells",()=>openAdjustEditor(win));
     win.adjust.hidden=true;
     win.inlineAdjust=createInlineAdjustment(win);
+    win.restoreStock=button("Restore Stock","Restore selected cells to stock",()=>restoreStockCells(win));
+    win.resampleAxis=button("Resample Axis","Resample map values when editing an axis breakpoint",()=>{
+      win.resampleAxis.setAttribute("aria-pressed",String(win.resampleAxis.getAttribute("aria-pressed")!=="true"));
+    });
+    win.resampleAxis.setAttribute("aria-pressed","false");
     const actions=element("div","map-definition-actions");
-    actions.append(win.inlineAdjust,win.adjust,win.bulkEdit,button("Edit","Edit map definition",()=>openMapEditor(key)),
+    actions.append(win.inlineAdjust,win.adjust,win.bulkEdit,win.resampleAxis,win.restoreStock,button("Edit","Edit map definition",()=>openMapEditor(key)),
       button("Remove","Remove map definition",()=>removeMap(key)),win.addCandidate);
     tools.append(actions);
   }
@@ -829,6 +834,99 @@ function applyAdjustment(event) {
     $("adjust-preview").textContent=error.message;
   }
 }
+function restoreStockCells(win) {
+  const map=state.maps[win.mapIndex], codec=storage(map?.data);
+  if (!map || !codec || !state.original || !win.grid) return;
+  const start=address(map.address)-state.base;
+  if (!Number.isSafeInteger(start) || start<0 || start+map.rows*map.cols*codec.width>state.original.length) return;
+  const edits=gridSelectionIndices(win.grid,map.cols).map(index=>{
+    const offset=start+mapCellOffset(map,Math.floor(index/map.cols),index%map.cols,codec.width);
+    return {offset,bytes:state.original.subarray(offset,offset+codec.width)};
+  });
+  const changed=writeBinaryEdits(edits,"Restored selected cells to stock in "+title(map));
+  if (changed.length) updateWindows(changed);
+  else status("The selected cells already match stock.");
+}
+
+function previewAxisResampling(win,map,axes,key,index,next) {
+  const rom=state.rom, base=state.base, previousEdit=state.history[state.history.length-1];
+  const axis=axes[key], count=key==="x" ? map.cols : map.rows;
+  const before=axisPoints(axis,count,rom,base), after=before.slice();
+  const axisEdits=axis?.source==="image" ? encodeAxisEdit(axis,count,index,next,rom,base) : [];
+  const codec=storage(map.data), start=address(map.address)-base;
+  if (!codec || !Number.isSafeInteger(start) || start<0 || start+map.rows*map.cols*codec.width>rom.length) {
+    throw Error("The map is outside the loaded binary.");
+  }
+  if (axisEdits.length) {
+    const span=binaryAxisSpan(axis,count,base);
+    const overlaps=(start,length,edit)=>edit.offset<start+length && edit.offset+edit.bytes.length>start;
+    if (axisEdits.some(edit=>overlaps(start,map.rows*map.cols*codec.width,edit))) {
+      throw Error("The axis overlaps the table cells.");
+    }
+    const otherKey=key==="x" ? "y" : "x";
+    const otherAxis=binaryAxisSpan(axes[otherKey],key==="x" ? map.rows : map.cols,base);
+    const shared=(otherSpan)=>otherSpan && axisEdits.some(edit=>overlaps(otherSpan.start,otherSpan.length,edit));
+    if (shared(otherAxis) || state.maps.some(other=>{
+      if (!other || other===map || other.candidate) return false;
+      const otherAxes=mapAxes(other);
+      return shared(binaryAxisSpan(otherAxes.x,other.cols,base)) || shared(binaryAxisSpan(otherAxes.y,other.rows,base));
+    })) throw Error("This axis is shared. Turn resampling off to edit the shared breakpoint directly.");
+    const staged=rom.slice(span.start,span.start+span.length);
+    for (const edit of axisEdits) staged.set(edit.bytes,edit.offset-span.start);
+    const stored=axisPoints(axis,count,staged,address(axis.address));
+    for (let i=0;i<count;i++) after[i]=stored[i];
+  } else after[index]=next;
+  if (after.length!==count || before.length!==count) throw Error("Every breakpoint needs a value for resampling.");
+  const brackets=resampleBrackets(before,after);
+  const conversion=map.value?.conversion, precision=map.value?.precision ?? 0;
+  const cells=[], samples=[];
+  const offsetAt=(row,col)=>start+mapCellOffset(map,row,col,codec.width);
+  for (let row=0;row<map.rows;row++) {
+    for (let col=0;col<map.cols;col++) {
+      const current=key==="x" ? col : row;
+      const {left,right,weight}=brackets[current];
+      if (left===current && right===current) continue;
+      const read=position=>scaled(readRaw(rom,key==="x" ? offsetAt(row,position) : offsetAt(position,col),codec),conversion);
+      const a=read(left), b=read(right), offset=offsetAt(row,col);
+      const bytes=encode(a+(b-a)*weight,map.data,conversion);
+      if (bytes.every((byte,i)=>byte===rom[offset+i])) continue;
+      cells.push({offset,bytes});
+      if (samples.length<12) samples.push("Row "+(row+1)+", column "+(col+1)+" · "+
+        format(read(current),precision)+" → "+format(scaled(readRaw(bytes,0,codec),conversion),precision));
+    }
+  }
+  const dialog=$("axis-resample-dialog");
+  $("axis-resample-title").textContent="Resample "+key.toUpperCase()+" axis";
+  $("axis-resample-description").textContent="Breakpoint "+(index+1)+" · "+before[index]+" → "+after[index]+
+    " · "+cells.length+" "+(cells.length===1 ? "cell changes" : "cells change");
+  $("axis-resample-samples").replaceChildren(...samples.map(sample=>element("li",null,sample)));
+  $("axis-resample-more").textContent=cells.length>samples.length ? "Showing the first "+samples.length+" changed cells." : "";
+  $("axis-resample-apply").onclick=()=>{
+    if (state.rom!==rom || state.base!==base || state.maps[win.mapIndex]!==map ||
+        state.history[state.history.length-1]!==previousEdit) {
+      dialog.close();
+      status("The map changed. Edit the breakpoint again to refresh the preview.");
+      return;
+    }
+    const message="Resampled "+key.toUpperCase()+" axis in "+title(map);
+    const edits=writeBinaryEdits([...axisEdits,...cells],message);
+    if (!axisEdits.length) {
+      const replacement={...map,...axes,[key]:{...axis,source:"editable",values:after,
+        value:{...axis?.value,precision:Math.max(axis?.value?.precision ?? 0,Number.isInteger(next) ? 0 : 6)}},axisOrder:"display"};
+      const mapUndo={index:win.mapIndex,before:map,after:replacement};
+      state.maps[win.mapIndex]=replacement;
+      state.mapsDirty=true;
+      if (edits.length) state.history[state.history.length-1].mapUndo=mapUndo;
+      else state.history.push({chunks:[],mapUndo});
+    }
+    dialog.close();
+    updateWindows(axisEdits.length ? edits : undefined);
+    status(message);
+  };
+  dialog.showModal();
+  return [];
+}
+
 function drawMap(win,map,reference=false) {
   refreshView(win);
   if ((win.view==="2D" || win.view==="3D") &&
@@ -849,6 +947,7 @@ function drawMap(win,map,reference=false) {
   if (win.bulkEdit) win.bulkEdit.hidden=!valid || map.candidate || hexGrid || win.view!=="Table";
   if (win.adjust) win.adjust.hidden=!valid || map.candidate || hexGrid || win.view!=="Table";
   if (win.inlineAdjust) win.inlineAdjust.hidden=win.adjust.hidden;
+  if (win.restoreStock) win.restoreStock.hidden=win.resampleAxis.hidden=!valid || map.candidate || win.view!=="Table";
   const note = !rom ? "Open matching binary to see values"
     : !layoutOK || !codec ? "Unsupported map layout or cell encoding"
     : !valid ? "Outside loaded range 0x"+hex(state.base)+"–0x"+hex(state.base+rom.length-1)
@@ -923,6 +1022,9 @@ function drawMap(win,map,reference=false) {
       details.push("Type or press Return to edit "+axisName);
       bindValueEditor(label,value,axisName+" value",next=>{
         if (next===value) return [];
+        if (win.resampleAxis?.getAttribute("aria-pressed")==="true") {
+          return previewAxisResampling(win,map,axes,key,index,next);
+        }
         if (axis?.source==="image") {
           const edits=encodeAxisEdit(axis,count,index,next,state.rom,state.base);
           return writeBinaryEdits(edits,"Updated "+axisName+" for "+title(map));
@@ -1924,9 +2026,20 @@ $("undo").onclick=()=>{
   if (!edit) return;
   activeScan=null;
   for (const chunk of edit.chunks || [edit]) state.rom.set(chunk.previous,chunk.offset);
-  status(edit.patch ? "Undid patch "+edit.patch : "Undid edit at 0x"+hex(edit.offset));
-  updateWindows(edit.chunks || [edit]);
+  if (edit.mapUndo) {
+    const {index,before,after}=edit.mapUndo;
+    if (state.maps[index]===after) {
+      state.maps[index]=before;
+      state.mapsDirty=true;
+      status("Undid axis resampling in "+title(before));
+    } else status("Restored bytes. The map definition has changed since resampling.");
+    updateWindows();
+  } else {
+    status(edit.patch ? "Undid patch "+edit.patch : "Undid edit at 0x"+hex(edit.offset));
+    updateWindows(edit.chunks || [edit]);
+  }
 };
+$("axis-resample-cancel").onclick=()=>$("axis-resample-dialog").close();
 if ($("project-revisions")) $("project-revisions").onclick=chooseRevisions;
 $("change-summary").onclick=$("export").onclick=openChangeSummary;
 $("change-summary-close").onclick=()=>$("change-summary-dialog").close();

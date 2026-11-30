@@ -154,6 +154,29 @@ function compareMap(map, primary, comparison, base) {
   return incomplete ? null : false;
 }
 
+function resampleBrackets(before,after) {
+  const count=before.length;
+  const direction=count<2 || before[1]>before[0] ? 1 : -1;
+  const monotonic=points=>points.every((value,i)=>Number.isFinite(value) &&
+    (!i || direction*(value-points[i-1])>0));
+  if (!count || !monotonic(before) || !monotonic(after)) {
+    throw Error("Breakpoints must remain strictly ascending or strictly descending.");
+  }
+  return after.map((point,index)=>{
+    const exact=left=>({left,right:left,weight:0});
+    if (point===before[index]) return exact(index);
+    if (direction*(point-before[0])<=0) return exact(0);
+    if (direction*(point-before[count-1])>=0) return exact(count-1);
+    let left=0,right=count-1;
+    while (right-left>1) {
+      const mid=Math.floor((left+right)/2);
+      if (direction*(point-before[mid])>=0) left=mid;
+      else right=mid;
+    }
+    if (point===before[left]) return exact(left);
+    return {left,right,weight:(point-before[left])/(before[right]-before[left])};
+  });
+}
 function fixedAxes(map) {
   if (!map || map.candidate) return [null,null];
   const {x,y}=mapAxes(map);

@@ -211,3 +211,9 @@ td.heat-cell input{color:var(--ink)}
 #revision-actions select,#revision-create-form input{width:100%;min-width:0}
 #revision-report{overflow-wrap:anywhere}
 #revision-report:empty{display:none}
+
+#axis-resample-dialog{width:480px;max-width:calc(100vw - 20px);max-height:calc(100vh - 20px);overflow:auto;background:var(--panel);color:var(--ink);border:1px solid var(--edge);padding:16px}
+#axis-resample-dialog::backdrop{background:#1119}
+#axis-resample-dialog h2{margin:0;font-size:18px}
+#axis-resample-samples:empty,#axis-resample-more:empty{display:none}
+.map-definition-actions button[aria-pressed="true"]{background:var(--selected);outline:1px solid var(--accent)}

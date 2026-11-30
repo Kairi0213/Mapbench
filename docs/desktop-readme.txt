@@ -43,6 +43,10 @@ Choose Multiply, Add, or Percentage in the map toolbar, enter a value,
 and press Return. In Percentage mode, enter 10 for a 10 percent increase
 or -5 for a 5 percent decrease. Interpolate previews changes along X, Y,
 or both axes.
+Toggle Resample Axis in a table window to preview interpolation when
+you edit an X or Y breakpoint. Restore Stock reverts selected cells
+to the original binary. Both operations support Undo.
+
 Select an X or Y header and type to edit an axis point. Export Binary
 saves binary-backed axis changes. Save Maps saves fixed axis changes.
 From the top or left edge of the grid, press Up or Left to enter an
