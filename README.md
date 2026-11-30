@@ -6,6 +6,16 @@ Mapbench is a calibration map editor for macOS, Windows, iPhone, and iPad. It im
 
 Mapbench is an AI-developed repository created solely to make a quick open-source solution for working with calibration maps. You’re free to use, modify, and redistribute Mapbench’s original code under the [MIT License](LICENSE). Bundled third-party components retain their own licenses.
 
+## Download
+
+[Get Mapbench 1.4.7](https://github.com/Kairi0213/Mapbench/releases/tag/v1.4.7) for Apple silicon macOS, Windows x64 or ARM64, or iOS. The Windows ZIP includes the executable and its supporting files. The iOS download includes an Xcode project for device installation, and there is a separate Apple silicon Simulator build.
+
+## New in 1.4.7
+
+- **Project Revisions** saves named checkpoints inside a `.mbproject`. Compare two checkpoints or a checkpoint with the current binary. Restore the entire workspace or just a compatible map’s cells, X axis, or Y axis. Choose **Save Project** to keep revisions in the file.
+- **Resample Axis** is off by default. Toggle it per map window, then edit an X or Y breakpoint to preview interpolated cell values before applying them. Values beyond the old axis range use the nearest endpoint. Shared axes are excluded from resampling.
+- **Restore Stock** reverts the selected table cells to their exact bytes in the original binary. Both stock restore and axis resampling support Undo.
+
 ## Features
 
 ### Files and projects
