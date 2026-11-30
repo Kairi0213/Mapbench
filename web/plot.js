@@ -50,7 +50,7 @@ function renderMapPlot(win,map,values,xs,ys,low,high,container=win.content) {
     const muted=style.getPropertyValue("--muted").trim();
     const line=style.getPropertyValue("--line").trim();
     const accent=style.getPropertyValue("--accent").trim();
-    ctx.font="11px ui-monospace, monospace";
+    ctx.font="11px "+(style.getPropertyValue("--mono").trim() || "monospace");
     const axes=mapAxes(map);
     const axisName=(axis,fallback)=>axis?.value?.units || axis?.value?.description || fallback;
     const scale=Math.min(width*0.59,height*0.70);
@@ -96,7 +96,8 @@ function renderMapPlot(win,map,values,xs,ys,low,high,container=win.content) {
         }
       }
       faces.sort((a,b)=>a.depth-b.depth);
-      for (const {points,value} of faces) polygon(points,heatColor(value,low,high),"#af9a7b");
+      const mesh=style.getPropertyValue("--mesh").trim();
+      for (const {points,value} of faces) polygon(points,heatColor(value,low,high),mesh);
     }
     ctx.fillStyle=muted;
     ctx.textAlign="center";
@@ -165,9 +166,8 @@ function renderAddressTrace(win,{values,start,stride,display,regions=[],containe
     const ctx=canvas.getContext("2d");
     if (!ctx) return;
     ctx.scale(ratio,ratio);
-    ctx.font="11px ui-monospace, monospace";
-
     const style=getComputedStyle(canvas);
+    ctx.font="11px "+(style.getPropertyValue("--mono").trim() || "monospace");
     const grid=style.getPropertyValue("--line").trim();
     const muted=style.getPropertyValue("--muted").trim();
     const ink=style.getPropertyValue("--ink").trim();

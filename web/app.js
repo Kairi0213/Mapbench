@@ -36,7 +36,7 @@ function title(map) { return map.description || map.id || "Map at " + map.addres
 function format(value, precision = 0) {
   return Number.isFinite(value) ? value.toFixed(Math.min(12,Math.max(0,precision))) : "—";
 }
-const heatStops = [[57,56,53],[90,76,49],[137,67,42]];
+const heatStops = [[26,56,100],[24,101,99],[148,60,48]];
 function heatColor(value, low, high) {
   const span = high-low;
   const ratio = !span ? 0.5 : Number.isFinite(span) ? (value-low)/span
