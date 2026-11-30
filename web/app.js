@@ -341,10 +341,11 @@ function createWindow(key,label,width,height) {
     win.addCandidate.hidden=true;
     win.bulkEdit=button("Bulk Edit…","Bulk Edit",()=>openBulkEditor(win));
     win.bulkEdit.hidden=true;
-    win.adjust=button("Adjust…","Adjust selected cells",()=>openAdjustEditor(win));
+    win.adjust=button("Interpolate…","Interpolate selected cells",()=>openAdjustEditor(win));
     win.adjust.hidden=true;
+    win.inlineAdjust=createInlineAdjustment(win);
     const actions=element("div","map-definition-actions");
-    actions.append(win.adjust,win.bulkEdit,button("Edit","Edit map definition",()=>openMapEditor(key)),
+    actions.append(win.inlineAdjust,win.adjust,win.bulkEdit,button("Edit","Edit map definition",()=>openMapEditor(key)),
       button("Remove","Remove map definition",()=>removeMap(key)),win.addCandidate);
     tools.append(actions);
   }
@@ -680,6 +681,45 @@ function applyBulkEdit(event) {
   }
 }
 let adjustContext=null;
+function selectedAdjustment(win) {
+  const target=bulkTarget(state.maps[win.mapIndex]);
+  if (!target || !win.grid) return null;
+  return {win,target,indices:gridSelectionIndices(win.grid,target.map.cols),rom:state.rom,base:state.base};
+}
+function createInlineAdjustment(win) {
+  const form=element("form","inline-adjust");
+  form.hidden=true;
+  const operation=element("select");
+  operation.setAttribute("aria-label","Cell adjustment operation");
+  for (const [value,label] of [["multiply","Multiply"],["add","Add"]]) {
+    const option=element("option",null,label);
+    option.value=value;
+    operation.append(option);
+  }
+  const field=element("input");
+  field.placeholder="Value";
+  field.inputMode="decimal";
+  field.autocomplete="off";
+  field.title="Press Return to apply to the selected cells";
+  field.setAttribute("aria-label","Cell adjustment value");
+  form.append(operation,field);
+  form.onsubmit=event=>{
+    event.preventDefault();
+    try {
+      const {edits}=adjustmentPlan(selectedAdjustment(win),operation.value,signedDecimal(field.value));
+      if (edits.length) {
+        const changed=writeBinaryEdits(edits,"Adjusted "+edits.length+" "+(edits.length===1 ? "cell" : "cells"));
+        updateWindows(changed);
+      } else status("No stored values changed.");
+      field.value="";
+      win.content.querySelector("td.grid-active")?.focus();
+    } catch (error) {
+      status(error.message);
+      field.select();
+    }
+  };
+  return form;
+}
 function interpolationWeights(values,first,last) {
   if (first===last) return [0];
   const portion=values.slice(first,last+1);
@@ -690,29 +730,26 @@ function interpolationWeights(values,first,last) {
     (portion[index]-portion[0])/distance : index/(last-first));
 }
 function openAdjustEditor(win) {
-  const target=bulkTarget(state.maps[win.mapIndex]);
-  if (!target || !win.grid) return;
-  const indices=gridSelectionIndices(win.grid,target.map.cols);
-  adjustContext={win,target,indices,rom:state.rom,base:state.base};
+  adjustContext=selectedAdjustment(win);
+  if (!adjustContext) return;
+  const {target,indices}=adjustContext;
   $("adjust-summary").textContent=title(target.map)+" · "+indices.length+
     (indices.length===1 ? " selected cell" : " selected cells");
   const form=$("adjust-form");
-  form.elements.namedItem("operation").value="percent";
-  form.elements.namedItem("percentage").value="";
+  form.elements.namedItem("operation").value="x";
   refreshAdjustment();
   $("adjust-editor").showModal();
-  form.elements.namedItem("percentage").focus();
+  form.elements.namedItem("operation").focus();
 }
-function adjustmentPlan(fields) {
-  const context=adjustContext;
+function adjustmentPlan(context,operation,operand) {
   if (!context || state.rom!==context.rom || state.base!==context.base ||
       state.maps[context.win.mapIndex]!==context.target.map) {
     throw Error("The map or binary changed. Reopen Adjust.");
   }
   const {map,codec,start}=context.target;
-  const operation=fields.namedItem("operation").value;
-  const percent=signedDecimal(fields.namedItem("percentage").value);
-  if (operation==="percent" && !Number.isFinite(percent)) throw Error("Enter a percentage to preview.");
+  if ((operation==="multiply" || operation==="add") && !Number.isFinite(operand)) {
+    throw Error("Enter a finite adjustment value.");
+  }
   const first=context.indices[0], last=context.indices.at(-1);
   const r0=Math.floor(first/map.cols), r1=Math.floor(last/map.cols), c0=first%map.cols, c1=last%map.cols;
   if (operation==="x" && c1-c0<2) throw Error("Select at least three columns for X interpolation.");
@@ -733,7 +770,8 @@ function adjustmentPlan(fields) {
     if (!Number.isFinite(before)) throw Error("The selection contains a non-finite value.");
     let after;
     switch(operation) {
-      case "percent": after=before*(1+percent/100);break;
+      case "multiply": after=before*operand;break;
+      case "add": after=before+operand;break;
       case "x": after=mix(read(row,c0),read(row,c1),xs[col-c0]);break;
       case "y": after=mix(read(r0,col),read(r1,col),ys[row-r0]);break;
       case "xy": after=mix(mix(read(r0,c0),read(r0,c1),xs[col-c0]),
@@ -756,9 +794,8 @@ function adjustmentPlan(fields) {
 }
 function refreshAdjustment() {
   const form=$("adjust-form");
-  $("adjust-percentage").hidden=form.elements.namedItem("operation").value!=="percent";
   try {
-    const {edits,examples}=adjustmentPlan(form.elements);
+    const {edits,examples}=adjustmentPlan(adjustContext,form.elements.namedItem("operation").value);
     $("adjust-preview").textContent=edits.length ?
       edits.length+" changed "+(edits.length===1 ? "cell" : "cells")+"\n"+examples.join("\n") :
       "No stored values would change.";
@@ -771,7 +808,7 @@ function refreshAdjustment() {
 function applyAdjustment(event) {
   event.preventDefault();
   try {
-    const {edits}=adjustmentPlan(event.currentTarget.elements);
+    const {edits}=adjustmentPlan(adjustContext,event.currentTarget.elements.namedItem("operation").value);
     if (!edits.length) return;
     const {win}=adjustContext;
     const changed=writeBinaryEdits(edits,"Adjusted "+edits.length+" "+(edits.length===1 ? "cell" : "cells"));
@@ -802,6 +839,7 @@ function drawMap(win,map,reference=false) {
     base >= 0 && base+rows*cols*codec.width <= rom.length;
   if (win.bulkEdit) win.bulkEdit.hidden=!valid || map.candidate || hexGrid || win.view!=="Table";
   if (win.adjust) win.adjust.hidden=!valid || map.candidate || hexGrid || win.view!=="Table";
+  if (win.inlineAdjust) win.inlineAdjust.hidden=win.adjust.hidden;
   const note = !rom ? "Open matching binary to see values"
     : !layoutOK || !codec ? "Unsupported map layout or cell encoding"
     : !valid ? "Outside loaded range 0x"+hex(state.base)+"–0x"+hex(state.base+rom.length-1)
