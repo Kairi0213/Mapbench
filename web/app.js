@@ -24,13 +24,29 @@ function button(text, title, action) {
   return node;
 }
 function native(command, extra = {}) {
-  window.webkit.messageHandlers.desktop.postMessage({command,...extra});
+  const request={command,...extra};
+  if (window.mapbenchHost) {
+    window.mapbenchHost(request).catch(error=>status(String(error)));
+  } else window.webkit.messageHandlers.desktop.postMessage(request);
+}
+function confirmAction(message,action) {
+  if (window.mapbenchHost) {
+    window.mapbenchHost({command:"confirm",data:message})
+      .then(accepted=>{if (accepted) action();},error=>status(String(error)));
+  } else if (confirm(message)) action();
 }
 function status(text) { $("status").textContent = text; $("status").title = text; }
 function toBase64(bytes) {
+  if (typeof bytes.toBase64==="function") return bytes.toBase64();
   const chunks=[];
   for(let i=0;i<bytes.length;i+=16384) chunks.push(String.fromCharCode(...bytes.subarray(i,i+16384)));
   return btoa(chunks.join(""));
+}
+function fromBase64(text) {
+  if (typeof Uint8Array.fromBase64==="function") return Uint8Array.fromBase64(text);
+  const decoded=atob(text), bytes=new Uint8Array(decoded.length);
+  for (let i=0;i<bytes.length;i++) bytes[i]=decoded.charCodeAt(i);
+  return bytes;
 }
 function hex(n,pad=0) { return n.toString(16).toUpperCase().padStart(pad,"0"); }
 function title(map) { return map.description || map.id || "Map at " + map.address; }
@@ -56,7 +72,14 @@ function heatLegend(low, high, precision, hexDigits=0) {
   legend.title="Heatmap range";
   return legend;
 }
-function refreshComparison() {
+function refreshComparison(affected) {
+  if (affected && state.comparison) {
+    for (const index of affected) {
+      const map=state.maps[index];
+      if (map && !map.candidate) state.differences[index]=compareMap(map,state.rom,state.comparison.bytes,state.base);
+    }
+    return;
+  }
   state.differences=state.comparison ? state.maps.map(map =>
     map && !map.candidate ? compareMap(map,state.rom,state.comparison.bytes,state.base) : undefined) : [];
 }
@@ -324,24 +347,47 @@ function refreshView(win) {
   win.format.hidden=win.view==="3D" || win.view==="Dump";
   for (const [view,control] of win.viewButtons) control.setAttribute("aria-pressed",view===win.view);
 }
-function updateWindows() {
-  filterExtents=new WeakMap();
-  refreshComparison();
+function affectedMaps(edits) {
+  let low=Infinity, high=-Infinity;
+  for (const {offset,bytes,previous} of edits) {
+    low=Math.min(low,offset);
+    high=Math.max(high,offset+(bytes || previous).length);
+  }
+  const affected=new Set();
+  const overlap=span=>span && span.start<high && span.start+span.length>low;
+  for (const [index,map] of state.maps.entries()) {
+    if (!map) continue;
+    const codec=storage(map.data), axes=mapAxes(map);
+    if ((codec && overlap({start:address(map.address)-state.base,length:map.rows*map.cols*codec.width})) ||
+        overlap(binaryAxisSpan(axes.x,map.cols,state.base)) || overlap(binaryAxisSpan(axes.y,map.rows,state.base))) {
+      affected.add(index);
+      filterExtents.delete(map);
+    }
+  }
+  return affected;
+}
+function updateWindows(edits) {
+  const affected=edits ? affectedMaps(edits) : null;
+  if (!affected) filterExtents=new WeakMap();
+  refreshComparison(affected);
   for (const [key,win] of windows) {
     if (key === "hex") win.render();
-    else if (typeof key === "number") drawMap(win,state.maps[key]);
-    else if (state.comparison) drawMap(win,state.maps[win.mapIndex],true);
+    else if (!affected || affected.has(win.mapIndex)) {
+      if (typeof key === "number") drawMap(win,state.maps[key]);
+      else if (state.comparison) drawMap(win,state.maps[win.mapIndex],true);
+    }
   }
   refresh();
 }
 function writeBinaryEdits(edits,message) {
   const changed=edits.filter(({offset,bytes})=>bytes.some((byte,index)=>byte!==state.rom[offset+index]));
-  if (!changed.length) return;
+  if (!changed.length) return [];
   const chunks=changed.map(({offset,bytes})=>({offset,previous:state.rom.slice(offset,offset+bytes.length)}));
   activeScan=null;
   for (const edit of changed) state.rom.set(edit.bytes,edit.offset);
   state.history.push({offset:chunks[0].offset,chunks});
   status(message);
+  return changed;
 }
 function editValue(cell,value,label,apply,seed,restoreFocus) {
   if (cell.firstElementChild) return;
@@ -356,15 +402,17 @@ function editValue(cell,value,label,apply,seed,restoreFocus) {
     if (closed) return;
     closed = true;
     const rawInput = input.value.trim();
+    let edits=[];
     if (commit) {
       try {
         const next=signedDecimal(rawInput);
         if (!Number.isFinite(next)) throw Error("Enter a finite numeric value.");
-        apply(next);
+        edits=apply(next);
       } catch (error) { status(error.message); }
     }
     if (commit) {
-      updateWindows();
+      cell.textContent=displayed;
+      if (!edits || edits.length) updateWindows(edits);
       restoreFocus?.();
     } else {
       cell.textContent=displayed;
@@ -455,7 +503,7 @@ function bindMapGrid(win,entries,rows,cols,map,headers) {
     if (targets.some(entry=>!entry.editable)) {status("Select only editable cells.");return;}
     editValue(entries[index].cell,entries[index].value,"Cell value",next=>{
       const bytes=encode(next,map.data,map.value?.conversion);
-      writeBinaryEdits(targets.map(({offset})=>({offset,bytes})),
+      return writeBinaryEdits(targets.map(({offset})=>({offset,bytes})),
         "Updated "+targets.length+" "+(targets.length===1 ? "cell" : "cells")+" in "+title(map));
     },seed,()=>win.content.querySelector("td.grid-active")?.focus());
   }
@@ -585,10 +633,10 @@ function applyBulkEdit(event) {
       if (last && offset===last.offset+last.bytes.length) last.bytes.push(writes.get(offset));
       else edits.push({offset,bytes:[writes.get(offset)]});
     }
-    writeBinaryEdits(edits,"Bulk edit applied to "+targets.length+" maps");
+    const changed=writeBinaryEdits(edits,"Bulk edit applied to "+targets.length+" maps");
     $("bulk-editor").close();
     bulkContext=null;
-    updateWindows();
+    if (changed.length) updateWindows(changed);
     context.win.content.querySelector("td.grid-active")?.focus();
   } catch (failure) {
     error.textContent=failure.message;
@@ -684,11 +732,10 @@ function drawMap(win,map,reference=false) {
       const axisName=key.toUpperCase()+" axis";
       details.push("Type or press Return to edit "+axisName);
       bindValueEditor(label,value,axisName+" value",next=>{
-        if (next===value) return;
+        if (next===value) return [];
         if (axis?.source==="image") {
           const edits=encodeAxisEdit(axis,count,index,next,state.rom,state.base);
-          writeBinaryEdits(edits,"Updated "+axisName+" for "+title(map));
-          return;
+          return writeBinaryEdits(edits,"Updated "+axisName+" for "+title(map));
         }
         const values=axisPoints(axis,count,state.rom,state.base).slice();
         values[index]=next;
@@ -942,12 +989,6 @@ function clearComparison() {
     if (typeof key === "number") win.root.querySelector(".title strong").textContent=title(state.maps[key]);
   }
 }
-function acceptReplacement() {
-  return !state.history.length || confirm("Discard edits to the open binary?");
-}
-function acceptMapReplacement() {
-  return !state.mapsDirty || confirm("Discard unsaved map definitions?");
-}
 function setBase(value) {
   const base=address(value);
   const next=Number.isSafeInteger(base) && base>=0 && base<=0xffffffff ? base : 0;
@@ -1152,14 +1193,17 @@ function openMapEditor(index=null) {
 }
 function removeMap(index) {
   const map=state.maps[index];
-  if (!map || !confirm("Remove “"+title(map)+"” from the map list?")) return;
-  activeScan=null;
-  closeWindow(index);
-  if (windows.has("reference:"+index)) closeWindow("reference:"+index);
-  state.maps[index]=null;
-  if (!map.candidate) state.mapsDirty=true;
-  updateWindows();
-  status("Removed "+title(map));
+  if (!map) return;
+  confirmAction("Remove “"+title(map)+"” from the map list?",()=>{
+    if (state.maps[index]!==map) return;
+    activeScan=null;
+    closeWindow(index,false);
+    if (windows.has("reference:"+index)) closeWindow("reference:"+index,false);
+    state.maps[index]=null;
+    if (!map.candidate) state.mapsDirty=true;
+    updateWindows();
+    status("Removed "+title(map));
+  });
 }
 function saveMapDefinition(event) {
   event.preventDefault();
@@ -1328,7 +1372,7 @@ async function applyPatchFile(name,data) {
   const original=state.rom;
   const snapshot=original.slice();
   try {
-    const patch=await parsePatch(Uint8Array.from(atob(data),char=>char.charCodeAt(0)));
+    const patch=await parsePatch(fromBase64(data));
     await verifyPatch(patch,snapshot,state.original);
     if (state.rom!==original || !bytesEqual(state.rom,snapshot)) {
       throw Error("The open binary changed during patch verification. Try again.");
@@ -1338,7 +1382,7 @@ async function applyPatchFile(name,data) {
     for (const {start,after} of patch.ranges) state.rom.set(after,start);
     const label=patch.name || name;
     state.history.push({patch:label,chunks});
-    updateWindows();
+    updateWindows(chunks);
     status("Applied "+label+" · SW "+patch.software+" · "+patch.changed.toLocaleString()+" changed bytes");
   } catch (failure) {
     status(failure.message);
@@ -1411,7 +1455,7 @@ function receive(type,a,b) {
     status("Imported "+state.maps.length.toLocaleString()+" maps · Binary Base 0x"+hex(state.base));
     if (b.importDiagnostic) alert("XDF conversion notes:\n"+b.importDiagnostic.trim().split("\n").slice(0,6).join("\n"));
   } else if (type === "binary") {
-    const bytes=Uint8Array.from(atob(b),char=>char.charCodeAt(0));
+    const bytes=fromBase64(b);
     if (state.romIdentity && !matchesRomRaider(state.romIdentity,bytes)) {
       const message="The selected binary does not match the open RomRaider definition.";
       status(message);
@@ -1430,7 +1474,7 @@ function receive(type,a,b) {
   } else if (type === "comparison") {
     if (!state.rom) return;
     activeScan=null;
-    state.comparison={name:a,bytes:Uint8Array.from(atob(b),char=>char.charCodeAt(0))};
+    state.comparison={name:a,bytes:fromBase64(b)};
     updateWindows();
     status("Comparing against "+a+" at the same binary base");
   } else if (type === "mapsSaved") {
@@ -1451,8 +1495,14 @@ function applyTheme(theme) {
   document.documentElement.dataset.theme=theme === "light" ? "light" : "dark";
 }
 applyTheme(window.mapbenchTheme);
-$("bin").onclick=()=>{if(acceptReplacement()) native("openBIN");};
-$("kp").onclick=()=>{if(acceptMapReplacement()) native("openKP");};
+$("bin").onclick=()=>{
+  if (state.history.length) confirmAction("Discard edits to the open binary?",()=>native("openBIN"));
+  else native("openBIN");
+};
+$("kp").onclick=()=>{
+  if (state.mapsDirty) confirmAction("Discard unsaved map definitions?",()=>native("openKP"));
+  else native("openKP");
+};
 $("new-map").onclick=()=>openMapEditor();
 $("cancel-map").onclick=()=>$("map-editor").close();
 $("map-form").onsubmit=saveMapDefinition;
@@ -1539,7 +1589,7 @@ $("undo").onclick=()=>{
   activeScan=null;
   for (const chunk of edit.chunks || [edit]) state.rom.set(chunk.previous,chunk.offset);
   status(edit.patch ? "Undid patch "+edit.patch : "Undid edit at 0x"+hex(edit.offset));
-  updateWindows();
+  updateWindows(edit.chunks || [edit]);
 };
 $("export").onclick=()=>{
   if (!state.rom) return;
