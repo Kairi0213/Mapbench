@@ -2,6 +2,7 @@
 set -eu
 cd "$(dirname "$0")"
 go_bin=${GO_BIN:-go}
+mkdir -p ../Vendor
 developer=${DEVELOPER_DIR:-$(xcode-select -p)}
 compiler="$developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang"
 build() {

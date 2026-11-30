@@ -15,7 +15,7 @@ Mapbench is a local calibration workspace for iPhone and iPad running iOS or iPa
 2. Select the Mapbench target. In **Signing & Capabilities**, select your Apple development team. If needed, replace the bundle identifier `org.mapbench.mobile` with a unique identifier.
 3. Connect an iPhone or iPad, select it as the run destination, and choose **Run**. Follow Xcode’s device trust and Developer Mode prompts if they appear.
 
-The project includes prebuilt Apple silicon converter archives for iOS devices and the iOS Simulator. To rebuild them, install Go 1.26.4 or later and run `Converter/rebuild.sh` from the extracted project. The converter uses the included xdfkit sources. See the license and notices under `Vendor/xdfkit`.
+Build the Apple silicon converter archives before opening the project. Install Go 1.26.4 or later and run `./ios/Converter/rebuild.sh` from the repository root. The xdfkit sources and licensing information are under `vendor/xdfkit`.
 
 ## Run the prebuilt Simulator app
 
