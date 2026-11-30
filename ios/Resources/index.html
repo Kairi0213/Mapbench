@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Mapbench</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src file: 'unsafe-inline'; script-src file:">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="mobile.css">
+<header>
+  <button id="mobile-projects">Projects</button>
+  <button id="mobile-maps" aria-pressed="true">Maps</button>
+  <select id="mobile-windows" hidden aria-label="Open table"></select>
+  <div class="brand"><span>▦</span> Mapbench</div>
+  <button class="toolbar-icon" id="bin" title="Open Binary" aria-label="Open Binary">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10V7H11L9 5H3v14h15l4-9H7l-4 9"/></svg>
+  </button>
+  <button class="toolbar-icon primary" id="kp" title="Import Maps…" aria-label="Import Maps">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11m-4-4 4 4 4-4M4 14v6h16v-6"/></svg>
+  </button>
+  <span class="divider" aria-hidden="true"></span>
+  <button class="toolbar-icon" id="tile" title="Tile Windows" aria-label="Tile Windows">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h8v14H3zm10 0h8v14h-8zM3 9h8m2 0h8"/></svg>
+  </button>
+  <button class="toolbar-icon" id="hex" title="Hex View" aria-label="Hex View">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zm4 5h3m3 0h2m-8 6h2m3 0h3"/></svg>
+  </button>
+  <button class="toolbar-icon" id="undo" title="Undo" aria-label="Undo">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6-5 5 5 5m-5-5h10a5 5 0 0 1 0 10"/></svg>
+  </button>
+  <button class="toolbar-icon" id="export" title="Export Binary…" aria-label="Export Binary">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4m-4 4 4-4 4 4M4 14v6h16v-6"/></svg>
+  </button>
+</header>
+<main>
+  <aside>
+    <div class="aside-head"><strong>Calibration maps</strong><small id="count"></small></div>
+    <input type="search" id="search" placeholder="Find a map…" aria-label="Find a map">
+    <details id="map-filters">
+      <summary>Filters <small id="filter-count"></small></summary>
+      <form id="map-filter-form" aria-label="Map filters">
+        <label>Columns<input name="cols" type="number" min="1" placeholder="Any"></label>
+        <label>Rows<input name="rows" type="number" min="1" placeholder="Any"></label>
+        <label>Min ≥<input name="min" type="number" step="any" placeholder="Any"></label>
+        <label>Max ≤<input name="max" type="number" step="any" placeholder="Any"></label>
+        <label>Span ≥<input name="minSpan" type="number" min="0" step="any" placeholder="Any"></label>
+        <label>Span ≤<input name="maxSpan" type="number" min="0" step="any" placeholder="Any"></label>
+        <button id="reset-map-filters" type="reset">Clear Filters</button>
+      </form>
+    </details>
+    <div class="map-tools">
+      <button id="new-map">Add Map…</button>
+      <button id="save-maps">Save Maps…</button>
+    </div>
+    <div class="comparison-controls" id="comparison-controls" hidden>
+      <button id="clear-compare">Clear Comparison</button>
+    </div>
+    <p id="comparison-summary" hidden></p>
+    <div id="list"></div>
+  </aside>
+  <section class="desk" id="desk" aria-label="Table workspace">
+    <div class="empty"><div class="mark">▦</div><h1>Calibration workspace</h1>
+    <p>Import map definitions and open their matching binary.<br>Choose a map in the list to open its table.</p>
+    </div>
+  </section>
+</main>
+<footer><span id="files"></span>
+  <form id="base-form" hidden>
+    <label for="base">Binary Base (hex)</label>
+    <input id="base" value="0x0" maxlength="10" spellcheck="false" autocomplete="off" title="Map address corresponding to the first byte of the binary">
+    <button>Apply</button>
+  </form>
+  <span id="status" role="status">Ready</span></footer>
+<dialog id="map-editor" aria-labelledby="map-editor-title">
+  <form id="map-form" novalidate>
+    <h2 id="map-editor-title"></h2>
+    <div class="map-editor-tabs" aria-label="Map definition sections">
+      <button type="button" data-definition-tab="map" aria-controls="map-cell-fields">Cells</button>
+      <button type="button" data-definition-tab="x" aria-controls="map-x-fields">X / Columns</button>
+      <button type="button" data-definition-tab="y" aria-controls="map-y-fields">Y / Rows</button>
+    </div>
+    <div class="map-fields" id="map-cell-fields" data-definition-panel="map">
+      <label class="wide-field">Name<input name="name" required maxlength="250"></label>
+      <label>Address (hex)<input name="address" required pattern="(0[xX])?[0-9a-fA-F]{1,8}" spellcheck="false"></label>
+      <label>Folder<input name="folder" maxlength="120" list="map-folder-options"></label>
+      <datalist id="map-folder-options"></datalist>
+      <label>Columns<input name="cols" type="number" min="1" max="1024" required></label>
+      <label>Rows<input name="rows" type="number" min="1" max="50000" required></label>
+      <label>Cell type<select name="type"><option value="u8">Unsigned 8-bit</option><option value="s8">Signed 8-bit</option>
+        <option value="u16">Unsigned 16-bit</option><option value="s16">Signed 16-bit</option>
+        <option value="u32">Unsigned 32-bit</option><option value="s32">Signed 32-bit</option>
+        <option value="f32">Float 32-bit</option></select></label>
+      <label>Byte order<select name="endian"><option value="little">Little-endian</option><option value="big">Big-endian</option></select></label>
+      <label>Layout<select name="layout"><option value="rows">Row-major</option><option value="columns">Column-major (inverse)</option></select></label>
+      <label>Display units<input name="units" maxlength="32"></label>
+      <label>Scale factor (×)<input name="factor" inputmode="decimal" spellcheck="false" required></label>
+      <label>Value offset (+/−)<input name="offset" inputmode="decimal" spellcheck="false" required></label>
+      <label>Decimal places<input name="precision" type="number" min="0" max="12" required></label>
+      <label class="map-checkbox"><input name="reciprocal" type="checkbox"> Reciprocal scaling</label>
+      <p class="wide-field scaling-formula" data-scaling-formula></p>
+    </div>
+    <div class="map-fields" id="map-x-fields" data-definition-panel="x" hidden></div>
+    <div class="map-fields" id="map-y-fields" data-definition-panel="y" hidden></div>
+    <p id="map-form-error" role="alert" hidden></p>
+    <div class="map-editor-actions">
+      <button id="cancel-map" type="button">Cancel</button><button class="primary">Apply</button>
+    </div>
+  </form>
+</dialog>
+<template id="axis-fields">
+  <label>Data source<select name="source">
+    <option value="ordinal">Index (1, 2, 3…)</option>
+    <option value="image">Read from binary</option>
+    <option value="editable">Fixed values</option>
+    <option value="unknown">Imported source</option>
+  </select></label>
+  <label>Axis name<input name="description" maxlength="120"></label>
+  <label>Display units<input name="units" maxlength="32"></label>
+  <label>Decimal places<input name="precision" type="number" min="0" max="12" step="1"></label>
+  <label data-source="image">Address (hex)<input name="address" maxlength="10" spellcheck="false"></label>
+  <label data-source="image">Cell type<select name="type">
+    <option value="u8">Unsigned 8-bit</option><option value="s8">Signed 8-bit</option>
+    <option value="u16">Unsigned 16-bit</option><option value="s16">Signed 16-bit</option>
+    <option value="u32">Unsigned 32-bit</option><option value="s32">Signed 32-bit</option>
+    <option value="f32">Float 32-bit</option>
+  </select></label>
+  <label data-source="image">Byte order<select name="endian">
+    <option value="little">Lo–Hi (little-endian)</option><option value="big">Hi–Lo (big-endian)</option>
+  </select></label>
+  <label data-source="image">Storage mode<select name="stored">
+    <option value="absolute">Absolute values</option><option value="add">Additive deltas</option>
+    <option value="subtract">Subtractive deltas</option><option value="backwards">Reverse order</option>
+  </select></label>
+  <label data-source="image">Scale factor (×)<input name="factor" inputmode="decimal" spellcheck="false"></label>
+  <label data-source="image">Value offset (+/−)<input name="offset" inputmode="decimal" spellcheck="false"></label>
+  <label class="map-checkbox" data-source="image"><input name="reciprocal" type="checkbox"> Reciprocal scaling</label>
+  <p class="wide-field scaling-formula" data-scaling-formula data-source="image"></p>
+  <label class="wide-field" data-source="editable">Fixed values (separate with spaces or commas)
+    <textarea name="values" rows="3" spellcheck="false"></textarea>
+  </label>
+</template>
+<dialog id="patch-editor" aria-labelledby="patch-title">
+  <form id="patch-form">
+    <h2 id="patch-title">Export Patch</h2>
+    <div class="map-fields">
+      <label class="wide-field">Patch name<input name="patchName" maxlength="100" required></label>
+      <label class="wide-field">SW number<input name="software" maxlength="64" required spellcheck="false" autocomplete="off"
+        list="patch-software-options" aria-describedby="patch-software-status"></label>
+      <datalist id="patch-software-options"></datalist>
+      <p class="wide-field patch-help" id="patch-software-status"></p>
+      <label class="wide-field">Patch result<select name="result">
+        <option value="edited">Current edited binary</option>
+        <option value="comparison">Comparison binary</option>
+      </select></label>
+    </div>
+    <p class="patch-help">The open binary’s original bytes are the starting point. If its SW number is absent from the file, the patch requires an exact source match.</p>
+    <fieldset id="patch-table-list"><legend>Include changed tables</legend><div id="patch-tables"></div></fieldset>
+    <p class="patch-help">Checked tables include changed cell bytes and changed binary-backed X and Y axis bytes.</p>
+    <p id="patch-error" role="alert" hidden></p>
+    <div class="map-editor-actions">
+      <button id="cancel-patch" type="button">Cancel</button><button id="save-patch" class="primary">Export…</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="bulk-editor" aria-labelledby="bulk-title">
+  <form id="bulk-form">
+    <h2 id="bulk-title">Bulk Edit</h2>
+    <p id="bulk-summary"></p>
+    <div class="map-fields">
+      <label class="wide-field">New value<input name="bulkValue" inputmode="decimal" required autocomplete="off"></label>
+    </div>
+    <fieldset><legend>Also apply to</legend><div id="bulk-maps"></div></fieldset>
+    <p id="bulk-error" role="alert" hidden></p>
+    <div class="map-editor-actions">
+      <button id="cancel-bulk" type="button">Cancel</button><button id="apply-bulk" class="primary">Apply</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="adjust-editor" aria-labelledby="adjust-title">
+  <form id="adjust-form">
+    <h2 id="adjust-title">Interpolate Selected Cells</h2>
+    <p id="adjust-summary"></p>
+    <div class="map-fields">
+      <label class="wide-field">Operation<select name="operation">
+        <option value="x">Interpolate along X</option>
+        <option value="y">Interpolate along Y</option>
+        <option value="xy">Bilinear interpolation</option>
+      </select></label>
+    </div>
+    <p id="adjust-preview" role="status"></p>
+    <div class="map-editor-actions">
+      <button id="cancel-adjust" type="button">Cancel</button><button id="apply-adjust" class="primary">Apply</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="mobile-menu" aria-labelledby="mobile-menu-title">
+  <div class="mobile-panel">
+    <h2 id="mobile-menu-title">Projects</h2>
+    <button type="button" data-command="chooseProject">Open Project…</button>
+    <button type="button" data-command="createProject">Save Project…</button>
+    <button type="button" data-command="chooseComparison">Compare Binary…</button>
+    <button type="button" data-command="recognizeTables">Recognize Tables</button>
+    <button type="button" data-command="createPatch">Export Patch…</button>
+    <button type="button" data-command="choosePatch">Apply Patch…</button>
+    <button type="button" id="mobile-appearance">Switch Appearance</button>
+    <form method="dialog"><button>Close</button></form>
+  </div>
+</dialog>
+<dialog id="mobile-value" aria-labelledby="mobile-value-title">
+  <form id="mobile-value-form" novalidate>
+    <h2 id="mobile-value-title">Edit value</h2>
+    <input id="mobile-value-input" aria-labelledby="mobile-value-title" inputmode="decimal" autocomplete="off">
+    <p id="mobile-value-error" role="alert" hidden></p>
+    <div class="map-editor-actions">
+      <button type="button" id="mobile-value-cancel">Cancel</button>
+      <button type="submit" class="primary">Apply</button>
+    </div>
+  </form>
+</dialog>
+<script src="core.js"></script><script src="app.js"></script><script src="mobile.js"></script></html>

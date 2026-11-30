@@ -1,0 +1,12 @@
+PRODUCT_NAME = Mapbench
+PRODUCT_BUNDLE_IDENTIFIER = org.mapbench.mobile
+INFOPLIST_FILE = App/Info.plist
+SDKROOT = iphoneos
+SUPPORTED_PLATFORMS = iphoneos iphonesimulator
+ARCHS = arm64
+IPHONEOS_DEPLOYMENT_TARGET = 16.0
+TARGETED_DEVICE_FAMILY = 1,2
+CODE_SIGN_STYLE = Automatic
+CLANG_ENABLE_OBJC_ARC = YES
+CLANG_WARN_DOCUMENTATION_COMMENTS = YES
+OTHER_LDFLAGS = $(inherited) -framework UIKit -framework WebKit -framework UniformTypeIdentifiers -framework Foundation -framework CoreFoundation -framework CoreGraphics -framework Security -L"$(SRCROOT)/Vendor" -lMapConverter-$(PLATFORM_NAME)

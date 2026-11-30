@@ -1,0 +1,45 @@
+:root{font:15px -apple-system,BlinkMacSystemFont,sans-serif}
+body{height:100dvh;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden}
+header{flex-wrap:wrap;padding:5px 7px;gap:5px}
+header button,header select{min-height:44px}
+header .toolbar-icon{min-width:44px}
+header .brand,header .divider,header #tile{display:none}
+#mobile-windows{flex:1;min-width:0;max-width:15rem}
+main{display:block;min-width:0}
+aside,.desk{height:100%;min-width:0}
+aside{overflow:auto}
+#list{min-height:100px}
+#list button,.map-tools button,#clear-compare{min-height:44px}
+.mobile-show-maps .desk,body:not(.mobile-show-maps) aside{display:none}
+.desk .frame{inset:0!important;width:auto!important;height:auto!important;min-width:0;border:0;border-radius:0}
+.desk .frame:not(.active),.grip,.title button:not(:last-child){display:none}
+.title{cursor:default;touch-action:auto;padding-left:10px}
+.title button:last-child{min-width:44px;min-height:44px}
+.map-window-tools{flex-wrap:wrap;justify-content:flex-start}
+.map-definition-actions{flex-wrap:wrap}
+.map-window-tools button,.map-window-tools select{min-height:36px}
+.mobile-grid-tools{display:flex;gap:4px}
+.mobile-grid-tools[hidden]{display:none}
+.scroll td,.scroll th{min-width:52px;height:40px;touch-action:manipulation}
+.scroll .editable{cursor:pointer}
+footer{flex-wrap:wrap;padding:4px 7px;gap:3px 10px}
+footer span{max-width:100%}
+footer #status{flex:1 1 100%;text-align:left;white-space:normal}
+#base-form{margin-left:auto}
+input,select{font-size:16px}
+dialog{max-width:calc(100vw - 16px);max-height:calc(100dvh - 18px);overflow:auto}
+dialog button{min-height:44px}
+.mobile-panel{display:grid;gap:5px;min-width:min(17rem,80vw)}
+.mobile-panel h2{margin:0 0 5px}
+.mobile-panel form button{width:100%}
+#mobile-value-input{width:100%;min-height:44px}
+@media(min-width:820px){
+  main,body.mobile-show-maps main{display:grid;grid-template-columns:255px minmax(0,1fr)}
+  body:not(.mobile-show-maps) main{grid-template-columns:minmax(0,1fr)}
+  .mobile-show-maps .desk{display:block}
+}
+#mobile-menu,#mobile-value{background:var(--panel);color:var(--ink);border:1px solid var(--edge);padding:16px}
+#mobile-menu::backdrop,#mobile-value::backdrop{background:#1119}
+#mobile-value{width:min(25rem,calc(100vw - 16px))}
+#mobile-value-title{font-size:1.15rem;margin:0 0 10px}
+#mobile-value-error{color:var(--ink)}
