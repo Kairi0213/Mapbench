@@ -1214,9 +1214,20 @@ function receive(type,a,b) {
     activeScan=null;
     dropMapWindows();
     state.pack=a;
-    state.maps=b.objects.slice();
+    const savedBase=/^Mapbench Binary Base (0x[0-9A-F]+)$/i.exec(b.project?.version || "")?.[1];
+    state.maps=b.objects.map(map=>{
+      if (!savedBase) return map;
+      const restored={...map,axisOrder:"display"};
+      for (const [key,count] of [["x",map.cols],["y",map.rows]]) {
+        const axis=map[key];
+        if (axis?.source==="editable" && Number.isInteger(count) && count>0 && count<=50000) {
+          restored[key]={...axis,values:Array.from({length:count},(_,i)=>axis.values?.[i] ?? 0)};
+        }
+      }
+      return restored;
+    });
     state.mapsDirty=false;
-    setBase(b.binaryBase);
+    setBase(b.binaryBase ?? savedBase);
     state.categories=new Map(b.categories.map(category=>[category.id,category.name]));
     collapsedFolders.clear();
     $("search").value="";
@@ -1264,11 +1275,47 @@ $("patch-tables").onchange=()=>{
   $("save-patch").disabled=!$("patch-tables").querySelector("input:checked");
 };
 $("cancel-patch").onclick=()=>$("patch-editor").close();
+function exportKPAxis(axis,count) {
+  if (!axis) return undefined;
+  if (axis.source==="image") return {...axis,stored:axis.stored || "absolute"};
+  if (axis.source!=="editable") return axis;
+  const values=axis.values || [];
+  if (values.length!==count || !values.every(Number.isFinite)) throw Error("Its fixed axis does not have the expected number of values.");
+  let min=Infinity,max=-Infinity;
+  for (const value of values) {min=Math.min(min,value);max=Math.max(max,value);}
+  const precision=Math.max(0,Math.min(12,axis.value?.precision ?? 0));
+  const factor=10**Math.max(-12,Math.ceil(Math.log10((max-min)/0xffffffff)));
+  if (!Number.isFinite(factor) || values.some(value=>
+    (min+Math.round((value-min)/factor)*factor).toFixed(precision)!==value.toFixed(precision))) {
+    throw Error("Its fixed axis values cannot be represented at the current precision.");
+  }
+  return {...axis,stored:"",data:{bits:32,endian:"little"},value:{...axis.value,precision,
+    conversion:{factor,offset:min}}};
+}
+function exportKPMap(map) {
+  const {x,y}=mapAxes(map);
+  const fixed=x?.source==="editable" || y?.source==="editable";
+  const inverse=Boolean(map.inverse && !(fixed && (map.rows===1 || map.cols===1)));
+  const shape=map.rows>1 ? "2d" : map.shape || (map.cols>1 ? "1d" : "value");
+  try {
+    const definition={...map,id:map.id || "",shape,inverse,
+      x:exportKPAxis(x,inverse ? map.rows : map.cols),
+      y:exportKPAxis(y,inverse ? map.cols : map.rows)};
+    delete definition.axisOrder;
+    return definition;
+  } catch (error) {throw Error(title(map)+": "+error.message);}
+}
 $("save-maps").onclick=()=>{
-  const document={format:"mapbench-map-list-1",binaryBase:"0x"+hex(state.base),
-    objects:state.maps.filter(map=>map && !map.candidate),categories:Array.from(state.categories,([id,name])=>({id,name}))};
-  const name=state.pack.replace(/\.(kp|json)$/i,"")+".json";
-  native("saveMaps",{name,data:JSON.stringify(document,null,2)});
+  try {
+    const name=state.pack.replace(/\.(kp|json)$/i,"");
+    const document={schema:"xdfkit-model/1",project:{name:"Mapbench",version:"Mapbench Binary Base 0x"+hex(state.base)},
+      objects:state.maps.filter(map=>map && !map.candidate).map(exportKPMap),
+      categories:Array.from(state.categories,([id,name])=>({id,name}))};
+    native("saveMaps",{name:name+".kp",data:JSON.stringify(document)});
+  } catch (error) {
+    status(error.message);
+    alert(error.message);
+  }
 };
 $("clear-compare").onclick=()=>{
   clearComparison();

@@ -28,8 +28,8 @@ Add Map creates a definition. Edit and Remove are in the map window.
 The editor has separate Cells, X / Columns, and Y / Rows tabs. A binary
 axis has its own address, encoding, byte order, storage mode, scale and
 offset. An axis can also use index numbers or fixed display values.
-Save Maps writes the definitions and current Binary Base to Mapbench
-JSON. Use Import Maps to open that file again.
+Save Maps writes a WinOLS KP map pack. Mapbench remembers the Binary
+Base in packs it saves. Import Maps also opens older Mapbench JSON files.
 
 Projects > Recognize Tables scans outside existing map ranges for likely tables
 with stored axes. Open a result under Recognized unknown tables to
