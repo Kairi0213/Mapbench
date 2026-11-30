@@ -5,7 +5,9 @@ Unzip the archive and open Mapbench.app. The app runs locally.
 Choose Mapbench > Settings (Command-comma) from the macOS menu bar.
 Use Appearance to switch between Light and Dark.
 Use Import Maps to load a
-WinOLS KP pack or Mapbench JSON. Open Binary loads the matching raw dump.
+WinOLS KP pack, RomRaider XML, TunerPro XDF, or Mapbench JSON. Open
+Binary loads the matching raw dump. RomRaider definitions with more
+than one ROM require the matching binary to be opened first.
 Open Binary accepts any file extension, including files with none.
 
 Expand a folder in the sidebar and click a map to open its table.
@@ -35,6 +37,8 @@ axis has its own address, encoding, byte order, storage mode, scale and
 offset. An axis can also use index numbers or fixed display values.
 Save Maps writes a WinOLS KP map pack. Mapbench remembers the Binary
 Base in packs it saves. Import Maps also opens older Mapbench JSON files.
+RomRaider and XDF imports use the same KP export. Review import notes:
+unsupported table layouts or equations may be skipped or reduced to raw values.
 
 Projects > Recognize Tables scans outside existing map ranges for likely tables
 with stored axes. Open a result under Recognized unknown tables to

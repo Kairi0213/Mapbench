@@ -1346,6 +1346,16 @@ async function applyPatchFile(name,data) {
   }
 }
 function receive(type,a,b) {
+  if (type==="romraider") {
+    try {
+      const pack=readRomRaider(b,state.original);
+      receive("pack",a,pack);
+      if (pack.warnings.length) {
+        alert("Skipped "+pack.warnings.length+" RomRaider tables:\n"+pack.warnings.slice(0,6).join("\n"));
+      }
+    } catch (error) {status(error.message);alert(error.message);}
+    return;
+  }
   if (type==="recognizeTables") {
     if (!state.rom) alert("Open a binary before recognizing tables.");
     else if (state.comparison) alert("Clear the comparison before recognizing tables.");
@@ -1370,15 +1380,16 @@ function receive(type,a,b) {
     return;
   }
   if (type === "pack") {
-    if (!b.objects.every(map=>map && typeof map==="object" &&
+    if (!Array.isArray(b.objects) || !b.objects.every(map=>map && typeof map==="object" &&
         (!map.categories || Array.isArray(map.categories))) ||
-        !b.categories.every(category=>category && typeof category.name==="string")) {
+        !(b.categories || []).every(category=>category && typeof category.name==="string")) {
       status("This file contains invalid map definitions.");
       return;
     }
     activeScan=null;
     dropMapWindows();
     state.pack=a;
+    state.romIdentity=b.identity || null;
     const savedBase=/^Mapbench Binary Base (0x[0-9A-F]+)$/i.exec(b.project?.version || "")?.[1];
     state.maps=b.objects.map(map=>{
       if (!savedBase) return map;
@@ -1393,15 +1404,23 @@ function receive(type,a,b) {
     });
     state.mapsDirty=false;
     setBase(b.binaryBase ?? savedBase);
-    state.categories=new Map(b.categories.map(category=>[category.id,category.name]));
+    state.categories=new Map((b.categories || []).map(category=>[category.id,category.name]));
     collapsedFolders.clear();
     $("search").value="";
     updateWindows();
     status("Imported "+state.maps.length.toLocaleString()+" maps · Binary Base 0x"+hex(state.base));
+    if (b.importDiagnostic) alert("XDF conversion notes:\n"+b.importDiagnostic.trim().split("\n").slice(0,6).join("\n"));
   } else if (type === "binary") {
+    const bytes=Uint8Array.from(atob(b),char=>char.charCodeAt(0));
+    if (state.romIdentity && !matchesRomRaider(state.romIdentity,bytes)) {
+      const message="The selected binary does not match the open RomRaider definition.";
+      status(message);
+      alert(message);
+      return;
+    }
     activeScan=null;
     discardCandidates();
-    state.rom=Uint8Array.from(atob(b),char=>char.charCodeAt(0));
+    state.rom=bytes;
     state.original=state.rom.slice();
     state.bin=a;
     state.history=[];
@@ -1480,7 +1499,7 @@ function exportKPMap(map) {
 }
 $("save-maps").onclick=()=>{
   try {
-    const name=state.pack.replace(/\.(kp|json)$/i,"");
+    const name=state.pack.replace(/\.(kp|json|xml|xdf)$/i,"");
     const document={schema:"xdfkit-model/1",project:{name:"Mapbench",version:"Mapbench Binary Base 0x"+hex(state.base)},
       objects:state.maps.filter(map=>map && !map.candidate).map(exportKPMap),
       categories:Array.from(state.categories,([id,name])=>({id,name}))};
