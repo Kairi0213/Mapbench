@@ -6,6 +6,29 @@ Mapbench is a calibration map editor for macOS, Windows, iPhone, and iPad. It im
 
 Mapbench is an AI-developed repository created solely to make a quick open-source solution for working with calibration maps. You’re free to use, modify, and redistribute Mapbench’s original code under the [MIT License](LICENSE). Bundled third-party components retain their own licenses.
 
+## Features
+
+### Files and projects
+
+- Open raw ECU binaries, including files with no extension. Set Binary Base for partial reads.
+- Import supported unencrypted WinOLS KP packs, RomRaider XML, TunerPro XDF, ASAP2 A2L, DAMOS, and Mapbench JSON. Save map definitions as KP.
+- Save the original and edited binaries, map definitions, fixed axes, and Binary Base in one portable `.mbproject` file that opens on desktop and mobile.
+
+### Map workspace and editing
+
+- Browse maps in folders, search by name, and filter by dimensions, minimum, maximum, or value span.
+- Inspect tables as heatmaps with minimum and maximum values, 2D address traces, and rotatable 3D surfaces. Switch between decimal and hex values, or browse raw bytes in Hex View.
+- Create, edit, and remove map definitions. Configure independent X and Y axes with their own addresses, storage widths, byte order, scaling, and offsets. Edit fixed or binary-backed axis values and work with signed and single-row or single-column maps.
+- Select ranges with the keyboard or mouse on desktop, or with touch on iPhone and iPad. Apply add, multiply, and percentage adjustments, interpolate along either or both axes, bulk-edit same-size maps, and undo binary edits.
+
+### Analysis and export
+
+- Compare two binaries at the same Binary Base and inspect differing maps and axes. Desktop builds tile the primary and read-only comparison maps side by side.
+- Scan for candidate tables outside defined map ranges, inspect them, and add verified candidates to the map pack.
+- Review changed cells, axes, and unmapped byte ranges in **Change Summary** before exporting a binary. Jump directly to a changed map or hex offset.
+- Create software-matched `.mbpatch` files from selected changed maps. Applying a patch checks the target and expected bytes before writing the changes.
+- Export the edited raw binary at its original size. Checksum correction and ECU flashing are outside the app's scope.
+
 ## Build
 
 Install Go 1.26.4 or later. The desktop builds share the sources under `web/`.
