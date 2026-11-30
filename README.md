@@ -13,6 +13,7 @@ Mapbench is an AI-developed repository created solely to make a quick open-sourc
 - Open raw ECU binaries, including files with no extension. Set Binary Base for partial reads.
 - Import supported unencrypted WinOLS KP packs, RomRaider XML, TunerPro XDF, ASAP2 A2L, DAMOS, and Mapbench JSON. Save map definitions as KP.
 - Save the original and edited binaries, map definitions, fixed axes, and Binary Base in one portable `.mbproject` file that opens on desktop and mobile.
+- Create named revisions inside a project, compare checkpoints, and restore the whole workspace or compatible map cells and axes. The desktop toolbar and iOS Projects menu open **Project Revisions**.
 
 ### Map workspace and editing
 

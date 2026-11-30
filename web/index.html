@@ -20,6 +20,9 @@
   <button class="toolbar-icon" id="undo" title="Undo" aria-label="Undo">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6-5 5 5 5m-5-5h10a5 5 0 0 1 0 10"/></svg>
   </button>
+  <button class="toolbar-icon" id="project-revisions" title="Project Revisions" aria-label="Project Revisions">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8 8 0 1 1 2 7M4 5v5h5m3-2v5l3 2"/></svg>
+  </button>
   <button class="toolbar-icon" id="change-summary" title="Change Summary" aria-label="Change Summary">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5zM8 8h8m-8 4h8m-8 4h5"/></svg>
   </button>
@@ -66,6 +69,31 @@
     <button>Apply</button>
   </form>
   <span id="status" role="status">Ready</span></footer>
+<dialog id="revisions-dialog" aria-labelledby="revisions-title">
+  <h2 id="revisions-title">Project Revisions</h2>
+  <form id="revision-create-form">
+    <label for="revision-name">New revision name</label>
+    <input id="revision-name" maxlength="80" required placeholder="e.g. Stock">
+    <button id="revision-create" type="submit">Create Revision</button>
+  </form>
+  <p>Save Project to keep revisions in your .mbproject file.</p>
+  <div id="revision-actions" hidden>
+    <label for="revision-list">Revision</label>
+    <select id="revision-list"></select>
+    <label for="revision-against">Compare with</label>
+    <select id="revision-against"></select>
+    <button id="revision-compare" type="button">Compare</button>
+    <label for="revision-map">Map to restore</label>
+    <select id="revision-map"></select>
+    <label for="revision-section">Section</label>
+    <select id="revision-section"></select>
+    <button id="revision-restore-section" type="button">Restore Section</button>
+    <button id="revision-restore" type="button">Restore Entire Revision…</button>
+    <button id="revision-delete" type="button">Delete Revision…</button>
+  </div>
+  <div id="revision-report" role="status"></div>
+  <div class="map-editor-actions"><button id="revision-close" type="button">Close</button></div>
+</dialog>
 <dialog id="change-summary-dialog" aria-labelledby="change-summary-title">
   <h2 id="change-summary-title">Change Summary</h2>
   <p id="change-summary-overview"></p>

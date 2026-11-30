@@ -6,6 +6,7 @@ Mapbench is a local calibration workspace for iPhone and iPad running iOS or iPa
 - Open a binary and import definitions separately using the file and import icons. Supported definitions include unencrypted KP, XDF, RomRaider XML, A2L, DAMOS, and Mapbench JSON.
 - Tap **Maps** to show the map list. An open map fills the workspace. Use the table selector in the top bar to switch between open maps or between the original and comparison tables.
 - Tap a cell or axis value, then **Edit Value**. To edit a rectangle, tap the first cell, tap **Select Range**, then tap the opposite corner.
+- Choose **Projects → Project Revisions** to create, compare, or restore a checkpoint. Save Project to keep revisions in the .mbproject file.
 - Open **Change Summary** from the toolbar or start a binary export to review changed maps, axes, and file offsets outside map definitions.
 - The workspace starts empty after you quit the app. Save a project in Files before quitting to resume later.
 

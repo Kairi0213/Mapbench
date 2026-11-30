@@ -71,6 +71,31 @@
     <button>Apply</button>
   </form>
   <span id="status" role="status">Ready</span></footer>
+<dialog id="revisions-dialog" aria-labelledby="revisions-title">
+  <h2 id="revisions-title">Project Revisions</h2>
+  <form id="revision-create-form">
+    <label for="revision-name">New revision name</label>
+    <input id="revision-name" maxlength="80" required placeholder="e.g. Stock">
+    <button id="revision-create" type="submit">Create Revision</button>
+  </form>
+  <p>Save Project to keep revisions in your .mbproject file.</p>
+  <div id="revision-actions" hidden>
+    <label for="revision-list">Revision</label>
+    <select id="revision-list"></select>
+    <label for="revision-against">Compare with</label>
+    <select id="revision-against"></select>
+    <button id="revision-compare" type="button">Compare</button>
+    <label for="revision-map">Map to restore</label>
+    <select id="revision-map"></select>
+    <label for="revision-section">Section</label>
+    <select id="revision-section"></select>
+    <button id="revision-restore-section" type="button">Restore Section</button>
+    <button id="revision-restore" type="button">Restore Entire Revision…</button>
+    <button id="revision-delete" type="button">Delete Revision…</button>
+  </div>
+  <div id="revision-report" role="status"></div>
+  <div class="map-editor-actions"><button id="revision-close" type="button">Close</button></div>
+</dialog>
 <dialog id="change-summary-dialog" aria-labelledby="change-summary-title">
   <h2 id="change-summary-title">Change Summary</h2>
   <p id="change-summary-overview"></p>
@@ -221,6 +246,7 @@
     <h2 id="mobile-menu-title">Projects</h2>
     <button type="button" data-command="chooseProject">Open Project…</button>
     <button type="button" data-command="createProject">Save Project…</button>
+    <button type="button" data-command="chooseRevisions">Project Revisions…</button>
     <button type="button" data-command="chooseComparison">Compare Binary…</button>
     <button type="button" data-command="recognizeTables">Recognize Tables</button>
     <button type="button" data-command="createPatch">Export Patch…</button>

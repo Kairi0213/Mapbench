@@ -9,6 +9,11 @@ definitions (including custom axis values), and Binary Base into one
 .mbproject file. Use Projects > Open Project on macOS or Windows to
 resume from that file. Mapbench starts with an empty workspace.
 
+Open Project Revisions from the toolbar to save named checkpoints.
+Compare a checkpoint with the current binary or another revision.
+Restore compatible cells or axes individually, or restore the full
+workspace. Save Project to keep revisions in the .mbproject file.
+
 Change Summary is available from the toolbar and before binary export.
 It shows changed map cells, axes, and file offsets outside definitions.
 

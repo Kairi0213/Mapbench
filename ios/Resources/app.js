@@ -4,7 +4,7 @@ const desk = $("desk");
 const windows = new Map();
 const collapsedFolders = new Set();
 const state = {maps:[], categories:new Map(), rom:null, original:null, history:[], pack:"", bin:"", base:0,
-  comparison:null, differences:[], mapsDirty:false, fixedAxisBaseline:[]};
+  comparison:null, differences:[], mapsDirty:false, fixedAxisBaseline:[], revisions:[]};
 let sequence = 0;
 let projectName="";
 let savedProject=null;
@@ -1616,7 +1616,7 @@ async function applyPatchFile(name,data) {
     alert(failure.message);
   }
 }
-function projectMetadata() {
+function projectMetadata(includeRevisions=true) {
   const objects=[], fixedAxisOriginals=[];
   for (const [index,map] of state.maps.entries()) {
     if (!map || map.candidate) continue;
@@ -1632,6 +1632,7 @@ function projectMetadata() {
     mapPackName:state.pack,
     binaryBase:state.base,
     objects,
+    ...(includeRevisions && state.revisions.length ? {revisions:state.revisions} : {}),
     ...(fixedAxisOriginals.length ? {fixedAxisOriginals} : {}),
     categories:Array.from(state.categories,([id,name])=>({id,name}))
   };
@@ -1645,7 +1646,7 @@ function projectMatches(checkpoint) {
 }
 function chooseProject() {
   const open=()=>native("openProject");
-  const dirty=savedProject ? !projectMatches(savedProject) : state.mapsDirty || state.history.length;
+  const dirty=savedProject ? !projectMatches(savedProject) : state.mapsDirty || state.history.length || state.revisions.length;
   if (dirty) confirmAction("Discard unsaved workspace changes?",open);
   else open();
 }
@@ -1682,7 +1683,7 @@ async function openProject(name,data) {
     for (const key of windows.keys()) closeWindow(key,false);
     Object.assign(state,{
       original,rom:working,bin:metadata.binaryName,pack:metadata.mapPackName,
-      comparison:null,differences:[],romIdentity:null,history:[],maps:metadata.objects,
+      comparison:null,differences:[],romIdentity:null,history:[],maps:metadata.objects,revisions:metadata.revisions || [],
       categories:new Map(metadata.categories.map(({id,name})=>[id,name])),mapsDirty:false
     });
     state.fixedAxisBaseline=state.maps.map(fixedAxes);
@@ -1701,7 +1702,16 @@ async function openProject(name,data) {
     alert(error.message);
   }
 }
+async function chooseRevisions() {
+  if (!state.rom?.length) {alert("Open a binary or project before creating a revision.");return;}
+  try {
+    if (typeof encodeProject!=="function") await loadFeature("project");
+    if (typeof openProjectRevisions!=="function") await loadFeature("revisions");
+    if (state.rom?.length) openProjectRevisions();
+  } catch (error) {status(error.message);alert(error.message);}
+}
 function receive(type,a,b) {
+  if (type==="chooseRevisions") return chooseRevisions();
   if (type==="chooseProject") {chooseProject();return;}
   if (type==="createProject") {return saveProject();}
   if (type==="project") {return openProject(a,b);}
@@ -1797,6 +1807,7 @@ function receive(type,a,b) {
     state.rom=bytes;
     state.original=state.rom.slice();
     state.bin=a;
+    state.revisions=[];
     projectName="";
     savedProject=null;
     pendingProjectSave=null;
@@ -1830,7 +1841,7 @@ function applyTheme(theme) {
 applyTheme(window.mapbenchTheme);
 $("bin").onclick=()=>{
   const edited=savedProject ? savedProject.edit!==state.history[state.history.length-1] : state.history.length;
-  if (edited) confirmAction("Discard edits to the open binary?",()=>native("openBIN"));
+  if (edited || (state.revisions.length && !projectMatches(savedProject))) confirmAction("Discard unsaved binary edits or revisions?",()=>native("openBIN"));
   else native("openBIN");
 };
 $("kp").onclick=()=>{
@@ -1929,6 +1940,7 @@ $("undo").onclick=()=>{
   status(edit.patch ? "Undid patch "+edit.patch : "Undid edit at 0x"+hex(edit.offset));
   updateWindows(edit.chunks || [edit]);
 };
+if ($("project-revisions")) $("project-revisions").onclick=chooseRevisions;
 $("change-summary").onclick=$("export").onclick=openChangeSummary;
 $("change-summary-close").onclick=()=>$("change-summary-dialog").close();
 $("change-summary-export").onclick=()=>{
