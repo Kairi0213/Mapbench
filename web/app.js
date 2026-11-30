@@ -691,7 +691,7 @@ function createInlineAdjustment(win) {
   form.hidden=true;
   const operation=element("select");
   operation.setAttribute("aria-label","Cell adjustment operation");
-  for (const [value,label] of [["multiply","Multiply"],["add","Add"]]) {
+  for (const [value,label] of [["multiply","Multiply"],["add","Add"],["percent","Percentage"]]) {
     const option=element("option",null,label);
     option.value=value;
     operation.append(option);
@@ -702,6 +702,9 @@ function createInlineAdjustment(win) {
   field.autocomplete="off";
   field.title="Press Return to apply to the selected cells";
   field.setAttribute("aria-label","Cell adjustment value");
+  operation.onchange=()=>{
+    field.placeholder=operation.value==="percent" ? "Change %" : "Value";
+  };
   form.append(operation,field);
   form.onsubmit=event=>{
     event.preventDefault();
@@ -747,7 +750,7 @@ function adjustmentPlan(context,operation,operand) {
     throw Error("The map or binary changed. Reopen Adjust.");
   }
   const {map,codec,start}=context.target;
-  if ((operation==="multiply" || operation==="add") && !Number.isFinite(operand)) {
+  if (["multiply","add","percent"].includes(operation) && !Number.isFinite(operand)) {
     throw Error("Enter a finite adjustment value.");
   }
   const first=context.indices[0], last=context.indices.at(-1);
@@ -772,6 +775,7 @@ function adjustmentPlan(context,operation,operand) {
     switch(operation) {
       case "multiply": after=before*operand;break;
       case "add": after=before+operand;break;
+      case "percent": after=before*(1+operand/100);break;
       case "x": after=mix(read(row,c0),read(row,c1),xs[col-c0]);break;
       case "y": after=mix(read(r0,col),read(r1,col),ys[row-r0]);break;
       case "xy": after=mix(mix(read(r0,c0),read(r0,c1),xs[col-c0]),

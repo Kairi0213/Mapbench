@@ -1,13 +1,9 @@
-MAPBENCH 1.4.3
-Windows x64
+MAPBENCH
+Apple silicon Mac
 
-Extract the whole ZIP and open Mapbench.exe.
-Keep the Resources folder beside the executable. If Microsoft Edge WebView2
-Runtime is missing, install it from https://developer.microsoft.com/en-us/microsoft-edge/webview2/.
-
-Settings switches appearance. Projects contains Recognize Tables and Compare
-Binary. File contains patch export and application.
-
+Unzip the archive and open Mapbench.app. The app runs locally.
+Choose Mapbench > Settings (Command-comma) from the macOS menu bar.
+Use Appearance to switch between Light and Dark.
 Use Import Maps to load a
 WinOLS KP pack, RomRaider XML, TunerPro XDF, ASAP2 A2L, DAMOS
 (.dam or .damos), or Mapbench JSON. Open
@@ -30,9 +26,10 @@ an edit, press Return to apply it to the selection, or press Escape to
 cancel. Undo restores the previous bytes in one step.
 Bulk Edit applies a value at the selected row and column positions
 in the open map and any other same-size maps you check.
-Choose Multiply or Add in the map toolbar, enter a value, and press
-Return to adjust the selected cells. Multiply by 1.10 to increase
-values by 10 percent. Interpolate previews changes along X, Y, or both axes.
+Choose Multiply, Add, or Percentage in the map toolbar, enter a value,
+and press Return. In Percentage mode, enter 10 for a 10 percent increase
+or -5 for a 5 percent decrease. Interpolate previews changes along X, Y,
+or both axes.
 Select an X or Y header and type to edit an axis point. Export Binary
 saves binary-backed axis changes. Save Maps saves fixed axis changes.
 From the top or left edge of the grid, press Up or Left to enter an
@@ -78,4 +75,4 @@ Exports retain the input file size and patch its local byte offsets.
 This build supports the unencrypted KP variants decoded by xdfkit.
 Signed and inverse-layout maps, including SOI maps, are editable. Binary export
 writes byte edits without ECU checksum correction. ECU flashing is
-outside this app. This Windows build is unsigned.
+outside this app. The app is locally signed and is not notarized.
