@@ -40,7 +40,7 @@ static NSString *const pickerExport = @"documentExport";
         [self.web.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor],
         [self.web.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor]
     ]];
-    self.page = [NSBundle.mainBundle URLForResource:@"index" withExtension:@"html" subdirectory:@"Resources"];
+    self.page = [NSBundle.mainBundle URLForResource:@"index" withExtension:@"html"];
     if (self.page) [self.web loadFileURL:self.page allowingReadAccessToURL:self.page.URLByDeletingLastPathComponent];
 }
 
