@@ -2,6 +2,10 @@
 
 Mapbench is a calibration map editor for macOS, Windows, iPhone, and iPad. It imports KP, XDF, RomRaider XML, A2L, and DAMOS definitions, compares binaries, edits tables and axes, and bundles a workspace in a portable `.mbproject` file.
 
+## About and license
+
+Mapbench is an AI-developed repository created solely to make a quick open-source solution for working with calibration maps. You’re free to use, modify, and redistribute Mapbench’s original code under the [MIT License](LICENSE). Bundled third-party components retain their own licenses.
+
 ## Build
 
 Install Go 1.26.4 or later. The desktop builds share the sources under `web/`.
