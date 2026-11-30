@@ -1,0 +1,91 @@
+{
+  "100": {
+    "axis": {
+      "values": "00000000"
+    },
+    "map": {
+      "addr2Flags": [
+        -1,
+        0
+      ],
+      "linkId": null
+    },
+    "slot": {
+      "values": "00000000"
+    }
+  },
+  "200+300": {
+    "map": {
+      "idState": 1
+    }
+  },
+  "500": {
+    "folder": {
+      "flags": "0000",
+      "pad": "00000000000001000000000000000000000000000000000000000000ffffffff00000000",
+      "style": null
+    },
+    "map": {
+      "term2": "0101"
+    },
+    "slot": {
+      "precision": -1,
+      "value": {
+        "description": "",
+        "units": ""
+      }
+    }
+  },
+  "default": {
+    "folder": {
+      "flags": "0101",
+      "style": "0x1000000"
+    },
+    "map": {
+      "addr2ImageSize": "0x100000",
+      "imageSize": "0x100000",
+      "linkId": -1,
+      "range": [
+        [
+          0,
+          255
+        ],
+        [
+          0,
+          "0xFFFF"
+        ],
+        [
+          0,
+          "0xFFFFFFFF"
+        ]
+      ],
+      "rwin": 2,
+      "view2DRef": -1,
+      "view2DScale": [
+        1.0,
+        1.0
+      ],
+      "view3DRotation": [
+        300.0,
+        1.0
+      ],
+      "viewFlag": 1,
+      "viewFlags": [
+        1,
+        1
+      ],
+      "viewMode": 1,
+      "viewScaleRef": -1
+    },
+    "slot": {
+      "backwards": true,
+      "dataOrg": "u8",
+      "radix": 16,
+      "signatureByte": -1,
+      "value": {
+        "factor": 1.0
+      },
+      "width": 1
+    }
+  }
+}

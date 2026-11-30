@@ -1,0 +1,4 @@
+Mapbench uses xdfkit as a separate command-line process to read KP map packs.
+xdfkit is distributed under LGPL-3.0-or-later. The corresponding source archive and license texts are included in this directory.
+Upstream: https://github.com/nyetlabs/xdfkit
+Build: Go 1.26.4, go build -buildvcs=false ./cmd/xdfkit

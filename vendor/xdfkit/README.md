@@ -1,0 +1,98 @@
+# xdfkit
+
+A command-line converter between ECU map definition formats: WinOLS map packs (KP), TunerPro XDF, JSON and YAML. It also finds and fixes common axis mistakes in KP files by checking them against the flash image.
+
+## Install
+
+Download the archive for your system from the [releases page](https://github.com/nyetlabs/xdfkit/releases) and put `xdfkit` (`xdfkit.exe` on Windows) on your path. With Go installed:
+
+```sh
+go install go.nyet.org/xdfkit/cmd/xdfkit@latest
+```
+
+From a source checkout on macOS or Linux, this installs `xdfkit` and its quick converters to `/usr/local/lib/xdfkit`, linked from `/usr/local/bin` (`PREFIX`, `LIBDIR` and `BINDIR` change that; `sudo make uninstall` removes them):
+
+```sh
+make build && sudo make install
+```
+
+## Formats
+
+| Format | Read | Write | Notes |
+| --- | --- | --- | --- |
+| WinOLS KP | yes | yes | Converts back unchanged |
+| A2L | yes | | ASAM MCD-2 MC text |
+| DAMOS `.dam` | yes | | ASAP2DAM text |
+| TunerPro XDF | yes | yes | Converts back unchanged with its `.meta.json` |
+| JSON, YAML | yes | yes | Editable by hand; edits are detected |
+| CSV map list | | yes | For spreadsheets |
+
+## Usage
+
+```sh
+xdfkit -f xdf -i image.bin in.kp out.xdf    # KP to XDF, plus out.meta.json
+xdfkit --template in.kp out.xdf back.kp     # XDF back to KP
+xdfkit lint -i image.bin in.kp              # report axis mistakes
+xdfkit fix -i image.bin -o fixed.kp in.kp   # fix them
+xdfkit merge --update golden.json located.json out.json
+xdfkit -f csv in.kp                         # WinOLS map-list CSV
+xdfkit -f csv -i image.bin in.kp            # map-list plus scanned cell extremes
+xdfkit -f json -i image.bin in.kp out.json  # JSON with per-object extremes
+xdfkit in.kp out.json                       # KP to JSON (or out.yaml)
+xdfkit verify out.json                      # has it been edited by hand?
+```
+
+Subtract axes in an XDF are live helper tables. `--static-axes` writes them as labels from the image, for TunerPro before 5.00.8414. The input format is detected from the file; the output format comes from `-f`, else the output file's extension. Existing files are not overwritten without `--force`. Options of one letter take one hyphen (`-f`), longer ones two (`--force`). `xdfkit -h` lists every option. `xdfkit merge` folds a second definition into the first: `--update` copies a corrected address and size and leaves conversions and labels in place (`docs/design.md`).
+
+### Quick converters
+
+`xdfkit kp2xdf FILE...` (and `xdf2kp`, `kp2json`, `xdf2json`, `json2kp`) converts each file named to the same name with the new extension, next to it. It never replaces an existing file and rejects input of another format. `kp2xdf` takes `-i image` (the flash image, as above) and `-m`, which also writes `.meta.json`; without it the XDF doesn't convert back exactly. Archives include them as commands of their own: links to `xdfkit`, or `.cmd` files on Windows.
+
+```sh
+kp2xdf *.kp       # a.kp -> a.xdf, b.kp -> b.xdf
+kp2xdf -m a.kp    # a.kp -> a.xdf, a.meta.json
+xdf2kp a.xdf      # a.xdf -> a.kp (reads a.meta.json if present)
+kp2json a.kp      # a.kp -> a.json
+xdf2json a.xdf    # a.xdf -> a.json (reads a.meta.json if present)
+json2kp a.json    # a.json -> a.kp (KP-only fields from defaults)
+```
+
+With `go install`, make the links yourself, for example `ln -s xdfkit kp2xdf` in the same directory.
+
+### Converting back
+
+Converting to another format and back gives the original definition. Keep `out.meta.json` next to `out.xdf`: it holds what XDF can't, and TunerPro ignores it. An XDF edited in TunerPro still converts back, and the edits are listed as warnings.
+
+```mermaid
+flowchart LR
+  kp["in.kp"] --> xdf["out.xdf +<br/>out.meta.json"]
+  tp["edit in TunerPro"] --> xdf
+  xdf --> kp2["back.kp"]
+  kp -. "--template" .-> kp2
+```
+
+## Fixing KP files
+
+`xdfkit lint` checks a KP file against the image it was made for and lists the problems. `xdfkit fix` writes a corrected copy, with only the fixes it is sure of.
+
+```mermaid
+flowchart LR
+  kp["in.kp + image.bin"] --> lint["xdfkit lint"]
+  lint --> list["list of problems"]
+  kp --> fix["xdfkit fix"]
+  fix --> out["fixed.kp"]
+```
+
+It finds:
+
+- Axes that show the wrong axis points in WinOLS. These are fixed.
+- Axes whose values make no sense, usually a wrong address or size. These are only listed.
+- Out-of-date map end addresses. These are fixed.
+
+## Status
+
+Under heavy development, aimed at a first usable release.
+
+## Licence
+
+LGPL-3.0-or-later. See `COPYING.LESSER` and `COPYING`. Developer notes: `DEVELOPER.md`.

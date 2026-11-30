@@ -6,6 +6,11 @@ const collapsedFolders = new Set();
 const state = {maps:[], categories:new Map(), rom:null, original:null, history:[], pack:"", bin:"", base:0,
   comparison:null, differences:[], mapsDirty:false};
 let sequence = 0;
+let projectName="";
+let savedProject=null;
+let pendingProjectSave=null;
+let projectSaveToken=0;
+let projectOpenToken=0;
 let filterExtents=new WeakMap();
 let activeScan=null;
 const candidateFolder="Recognized unknown tables";
@@ -188,7 +193,7 @@ function refresh() {
       (state.pack ? (state.comparison ? "No differing maps match the current view." : "No matching maps.") : "No map pack loaded.")));
   $("list").replaceChildren(list);
   $("count").textContent = matches + " / " + state.maps.filter(Boolean).length;
-  $("files").textContent = [state.bin || "No binary",state.pack || "No pack",
+  $("files").textContent = [projectName,state.bin || "No binary",state.pack || "No pack",
     state.mapsDirty ? "Unsaved map definitions" : "",
     state.history.length ? state.history.length+" edits" : ""].filter(Boolean).join("  ·  ");
   $("save-maps").disabled = !state.pack && !state.mapsDirty;
@@ -1587,7 +1592,93 @@ async function applyPatchFile(name,data) {
     alert(failure.message);
   }
 }
+function projectMetadata() {
+  return {
+    format:"mapbench-project-1",
+    binaryName:state.bin,
+    mapPackName:state.pack,
+    binaryBase:state.base,
+    objects:state.maps.filter(map=>map && !map.candidate),
+    categories:Array.from(state.categories,([id,name])=>({id,name}))
+  };
+}
+function projectCheckpoint(metadata) {
+  return {rom:state.rom,edit:state.history[state.history.length-1],metadata:JSON.stringify(metadata)};
+}
+function projectMatches(checkpoint) {
+  return checkpoint?.rom===state.rom && checkpoint.edit===state.history[state.history.length-1] &&
+    checkpoint.metadata===JSON.stringify(projectMetadata());
+}
+function chooseProject() {
+  const open=()=>native("openProject");
+  const dirty=savedProject ? !projectMatches(savedProject) : state.mapsDirty || state.history.length;
+  if (dirty) confirmAction("Discard unsaved workspace changes?",open);
+  else open();
+}
+async function saveProject() {
+  if (!state.rom) {alert("Open a binary before saving a project.");return;}
+  try {
+    const rom=state.rom;
+    if (typeof encodeProject!=="function") await loadFeature("project");
+    if (rom!==state.rom) return;
+    const metadata=projectMetadata();
+    const checkpoint=projectCheckpoint(metadata);
+    const token=++projectSaveToken;
+    status("Preparing project…");
+    const bytes=await encodeProject(metadata,state.original,rom);
+    if (token!==projectSaveToken || rom!==state.rom) return;
+    const name=projectName || (state.bin.replace(/\.[^./]+$/,"") || "Mapbench")+".mbproject";
+    pendingProjectSave={token,checkpoint};
+    status("Choose where to save the project.");
+    native("saveProject",{name,data:toBase64(bytes),projectToken:token});
+  } catch (error) {
+    status(error.message);
+    alert(error.message);
+  }
+}
+async function openProject(name,data) {
+  const token=++projectOpenToken;
+  const previous=state.rom;
+  try {
+    if (typeof decodeProject!=="function") await loadFeature("project");
+    status("Checking project…");
+    const {metadata,original,working}=await decodeProject(fromBase64(data));
+    if (token!==projectOpenToken || previous!==state.rom) return;
+    activeScan=null;
+    for (const key of windows.keys()) closeWindow(key,false);
+    Object.assign(state,{
+      original,rom:working,bin:metadata.binaryName,pack:metadata.mapPackName,
+      comparison:null,differences:[],romIdentity:null,history:[],maps:metadata.objects,
+      categories:new Map(metadata.categories.map(({id,name})=>[id,name])),mapsDirty:false
+    });
+    setBase(metadata.binaryBase);
+    collapsedFolders.clear();
+    $("search").value="";
+    projectName=name;
+    pendingProjectSave=null;
+    savedProject=projectCheckpoint(projectMetadata());
+    updateWindows();
+    status("Opened project "+name);
+  } catch (error) {
+    if (token!==projectOpenToken) return;
+    status(error.message);
+    alert(error.message);
+  }
+}
 function receive(type,a,b) {
+  if (type==="chooseProject") {chooseProject();return;}
+  if (type==="createProject") {return saveProject();}
+  if (type==="project") {return openProject(a,b);}
+  if (type==="projectSaved") {
+    if (pendingProjectSave?.token!==b || pendingProjectSave.checkpoint.rom!==state.rom) return;
+    savedProject=pendingProjectSave.checkpoint;
+    pendingProjectSave=null;
+    projectName=a;
+    if (projectMatches(savedProject)) state.mapsDirty=false;
+    status("Saved project "+a);
+    refresh();
+    return;
+  }
   if (type==="romraider") {
     if (typeof readRomRaider!=="function") {
       loadFeature("romraider").then(()=>receive(type,a,b),error=>{status(error.message);alert(error.message);});
@@ -1669,6 +1760,9 @@ function receive(type,a,b) {
     state.rom=bytes;
     state.original=state.rom.slice();
     state.bin=a;
+    projectName="";
+    savedProject=null;
+    pendingProjectSave=null;
     state.history=[];
     clearComparison();
     status("Opened "+a);
@@ -1698,7 +1792,8 @@ function applyTheme(theme) {
 }
 applyTheme(window.mapbenchTheme);
 $("bin").onclick=()=>{
-  if (state.history.length) confirmAction("Discard edits to the open binary?",()=>native("openBIN"));
+  const edited=savedProject ? savedProject.edit!==state.history[state.history.length-1] : state.history.length;
+  if (edited) confirmAction("Discard edits to the open binary?",()=>native("openBIN"));
   else native("openBIN");
 };
 $("kp").onclick=()=>{

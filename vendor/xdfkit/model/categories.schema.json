@@ -1,0 +1,30 @@
+{
+  "$id": "https://go.nyet.org/xdfkit/model/categories.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "categories": {
+      "additionalProperties": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "description": "Map names in each category of the tuner set.",
+      "type": "object"
+    },
+    "schema": {
+      "description": "Schema version.",
+      "enum": [
+        2
+      ],
+      "type": "integer"
+    }
+  },
+  "required": [
+    "schema",
+    "categories"
+  ],
+  "title": "xdfkit category table",
+  "type": "object"
+}

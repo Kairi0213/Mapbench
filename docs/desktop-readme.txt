@@ -4,6 +4,11 @@ Apple silicon Mac
 Unzip the archive and open Mapbench.app. The app runs locally.
 Choose Mapbench > Settings (Command-comma) from the macOS menu bar.
 Use Appearance to switch between Light and Dark.
+Projects > Save Project bundles the original and edited binary, map
+definitions (including custom axis values), and Binary Base into one
+.mbproject file. Use Projects > Open Project on macOS or Windows to
+resume from that file. Mapbench starts with an empty workspace.
+
 Use Import Maps to load a
 WinOLS KP pack, RomRaider XML, TunerPro XDF, ASAP2 A2L, DAMOS
 (.dam or .damos), or Mapbench JSON. Open
