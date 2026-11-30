@@ -23,9 +23,16 @@ function validateProjectMetadata(metadata) {
       !Array.isArray(metadata.objects) || !Array.isArray(metadata.categories) ||
       !metadata.objects.every(map=>map && typeof map==="object" && !Array.isArray(map) &&
         (!map.categories || Array.isArray(map.categories))) ||
-      !metadata.categories.every(folder=>folder && Number.isInteger(folder.id) && typeof folder.name==="string")) {
+      !metadata.categories.every(folder=>folder && Number.isInteger(folder.id) && typeof folder.name==="string") ||
+      (metadata.fixedAxisOriginals!==undefined && !validProjectAxisOriginals(metadata.fixedAxisOriginals,metadata.objects.length))) {
     throw Error("The project contains invalid map definitions or metadata.");
   }
+}
+function validProjectAxisOriginals(records,mapCount) {
+  return Array.isArray(records) && records.length<=mapCount && records.every(record=>
+    Array.isArray(record) && record.length===2 && Number.isInteger(record[0]) &&
+    record[0]>=0 && record[0]<mapCount && Array.isArray(record[1]) && record[1].length===2 &&
+    record[1].every(axis=>axis===null || (Array.isArray(axis) && axis.every(value=>value===null || Number.isFinite(value)))));
 }
 async function encodeProject(metadata,original,working) {
   validateProjectMetadata(metadata);

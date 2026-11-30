@@ -20,6 +20,9 @@
   <button class="toolbar-icon" id="undo" title="Undo" aria-label="Undo">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6-5 5 5 5m-5-5h10a5 5 0 0 1 0 10"/></svg>
   </button>
+  <button class="toolbar-icon" id="change-summary" title="Change Summary" aria-label="Change Summary">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5zM8 8h8m-8 4h8m-8 4h5"/></svg>
+  </button>
   <button class="toolbar-icon" id="export" title="Export Binary…" aria-label="Export Binary">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4m-4 4 4-4 4 4M4 14v6h16v-6"/></svg>
   </button>
@@ -63,6 +66,29 @@
     <button>Apply</button>
   </form>
   <span id="status" role="status">Ready</span></footer>
+<dialog id="change-summary-dialog" aria-labelledby="change-summary-title">
+  <h2 id="change-summary-title">Change Summary</h2>
+  <p id="change-summary-overview"></p>
+  <div class="change-summary-content">
+    <section id="change-summary-map-section" aria-labelledby="change-summary-map-title" hidden>
+      <h3 id="change-summary-map-title">Affected maps</h3>
+      <div id="change-summary-maps" class="change-summary-list"></div>
+      <p id="change-summary-map-note"></p>
+      <p id="change-summary-overlap-note" hidden>Maps can share bytes. The total counts each changed byte once.</p>
+      <p id="change-summary-axis-note" hidden>Fixed axis edits are saved in the map pack or project.</p>
+    </section>
+    <section id="change-summary-range-section" aria-labelledby="change-summary-range-title" hidden>
+      <h3 id="change-summary-range-title">Changes outside map definitions</h3>
+      <p>Addresses are file offsets.</p>
+      <div id="change-summary-ranges" class="change-summary-list"></div>
+      <p id="change-summary-range-note"></p>
+    </section>
+  </div>
+  <div class="map-editor-actions">
+    <button id="change-summary-close" type="button" autofocus>Close</button>
+    <button id="change-summary-export" class="primary" type="button">Export Binary…</button>
+  </div>
+</dialog>
 <dialog id="map-editor" aria-labelledby="map-editor-title">
   <form id="map-form" novalidate>
     <h2 id="map-editor-title"></h2>

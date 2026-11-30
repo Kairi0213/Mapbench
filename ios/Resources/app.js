@@ -4,7 +4,7 @@ const desk = $("desk");
 const windows = new Map();
 const collapsedFolders = new Set();
 const state = {maps:[], categories:new Map(), rom:null, original:null, history:[], pack:"", bin:"", base:0,
-  comparison:null, differences:[], mapsDirty:false};
+  comparison:null, differences:[], mapsDirty:false, fixedAxisBaseline:[]};
 let sequence = 0;
 let projectName="";
 let savedProject=null;
@@ -198,7 +198,7 @@ function refresh() {
     state.history.length ? state.history.length+" edits" : ""].filter(Boolean).join("  ·  ");
   $("save-maps").disabled = !state.pack && !state.mapsDirty;
   $("undo").disabled = !state.history.length;
-  $("export").disabled = !state.rom;
+  $("export").disabled = $("change-summary").disabled = !state.rom?.length;
   $("hex").disabled = !state.rom;
   $("comparison-controls").hidden = !state.comparison;
   const summary=$("comparison-summary");
@@ -1045,10 +1045,13 @@ function showMap(i) {
   drawMap(win,map);
   win.content.querySelector("td.grid-active")?.focus();
 }
-function showHex() {
+function showHex(offset) {
+  const target=Number.isInteger(offset) ? offset : null;
   if (windows.has("hex")) {
     setMinimized(windows.get("hex"),false);
-    focus(windows.get("hex"));
+    const current=windows.get("hex");
+    focus(current);
+    if (target!==null) current.revealOffset(target);
     return;
   }
   const win=createWindow("hex","Binary hex view",690,490);
@@ -1091,6 +1094,13 @@ function showHex() {
     input.value=hex(start);
     win.render();
   }
+  win.revealOffset=offset=>{
+    start=offset;
+    win.view="Dump";
+    win.hexNumbers=true;
+    win.format.value="hex";
+    jump(0);
+  };
   form.onsubmit=e=>{
     e.preventDefault();
     const offset=address("0x"+input.value.trim().replace(/^0x/i,""));
@@ -1181,7 +1191,8 @@ function showHex() {
     pre.replaceChildren(lines);
     page.replaceChildren(pre);
   };
-  win.render();
+  if (target!==null) win.revealOffset(target);
+  else win.render();
 }
 function dropMapWindows() {
   for (const key of Array.from(windows.keys())) if (key !== "hex") closeWindow(key);
@@ -1606,12 +1617,22 @@ async function applyPatchFile(name,data) {
   }
 }
 function projectMetadata() {
+  const objects=[], fixedAxisOriginals=[];
+  for (const [index,map] of state.maps.entries()) {
+    if (!map || map.candidate) continue;
+    const baseline=state.fixedAxisBaseline[index] || [null,null];
+    if (fixedAxes(map).some((axis,dimension)=>!sameFixedAxis(baseline[dimension],axis))) {
+      fixedAxisOriginals.push([objects.length,baseline]);
+    }
+    objects.push(map);
+  }
   return {
     format:"mapbench-project-1",
     binaryName:state.bin,
     mapPackName:state.pack,
     binaryBase:state.base,
-    objects:state.maps.filter(map=>map && !map.candidate),
+    objects,
+    ...(fixedAxisOriginals.length ? {fixedAxisOriginals} : {}),
     categories:Array.from(state.categories,([id,name])=>({id,name}))
   };
 }
@@ -1664,6 +1685,8 @@ async function openProject(name,data) {
       comparison:null,differences:[],romIdentity:null,history:[],maps:metadata.objects,
       categories:new Map(metadata.categories.map(({id,name})=>[id,name])),mapsDirty:false
     });
+    state.fixedAxisBaseline=state.maps.map(fixedAxes);
+    for (const [index,axes] of metadata.fixedAxisOriginals || []) state.fixedAxisBaseline[index]=axes;
     setBase(metadata.binaryBase);
     collapsedFolders.clear();
     $("search").value="";
@@ -1752,6 +1775,7 @@ function receive(type,a,b) {
       }
       return restored;
     });
+    state.fixedAxisBaseline=state.maps.map(fixedAxes);
     state.mapsDirty=false;
     setBase(b.binaryBase ?? savedBase);
     state.categories=new Map((b.categories || []).map(category=>[category.id,category.name]));
@@ -1905,10 +1929,60 @@ $("undo").onclick=()=>{
   status(edit.patch ? "Undid patch "+edit.patch : "Undid edit at 0x"+hex(edit.offset));
   updateWindows(edit.chunks || [edit]);
 };
-$("export").onclick=()=>{
-  if (!state.rom) return;
+$("change-summary").onclick=$("export").onclick=openChangeSummary;
+$("change-summary-close").onclick=()=>$("change-summary-dialog").close();
+$("change-summary-export").onclick=()=>{
+  if (!state.rom?.length) return;
+  $("change-summary-dialog").close();
   native("export",{data:toBase64(state.rom),name:state.bin.replace(/\.[^.]+$/,"")+"-edited.bin"});
 };
+function openChangeSummary() {
+  if (!state.rom?.length) return;
+  const dialog=$("change-summary-dialog");
+  const result=summarizeChanges(state.original,state.rom,state.maps,state.base,state.fixedAxisBaseline);
+  const bytes=count=>count.toLocaleString()+" "+(count===1 ? "byte" : "bytes");
+  $("change-summary-overview").textContent=bytes(result.total)+" changed · "+
+    result.changedMaps.length.toLocaleString()+" affected "+(result.changedMaps.length===1 ? "map" : "maps")+
+    " · "+bytes(result.unmapped)+" outside map definitions";
+  const maps=$("change-summary-maps"), ranges=$("change-summary-ranges");
+  maps.replaceChildren();
+  for (const entry of result.changedMaps.slice(0,300)) {
+    const {index,cells,xBytes,yBytes,fixedX,fixedY}=entry, map=state.maps[index];
+    const details=[
+      cells ? "Cells · "+bytes(cells) : "",
+      xBytes ? "X axis · "+bytes(xBytes) : "",
+      yBytes ? "Y axis · "+bytes(yBytes) : "",
+      fixedX ? "X axis · fixed values changed" : "",
+      fixedY ? "Y axis · fixed values changed" : ""
+    ].filter(Boolean);
+    const jump=button(title(map),"Open "+title(map),()=>{
+      dialog.close();
+      showMap(index);
+    });
+    jump.append(element("small",null,details.join("  |  ")));
+    maps.append(jump);
+  }
+  $("change-summary-map-note").textContent=result.changedMaps.length>300
+    ? "Showing 300 of "+result.changedMaps.length.toLocaleString()+" affected maps." : "";
+  $("change-summary-map-section").hidden=!result.changedMaps.length;
+  ranges.replaceChildren();
+  for (const {start,end} of result.ranges) {
+    const label="0x"+hex(start)+(end>start+1 ? "–0x"+hex(end-1) : "");
+    const jump=button(label,"Open file offset "+label,()=>{
+      dialog.close();
+      showHex(start);
+    });
+    jump.append(element("small",null,bytes(end-start)));
+    ranges.append(jump);
+  }
+  $("change-summary-range-note").textContent=result.rangeCount>result.ranges.length
+    ? "Showing the first "+result.ranges.length+" of "+result.rangeCount.toLocaleString()+" ranges." : "";
+  $("change-summary-range-section").hidden=!result.rangeCount;
+  $("change-summary-axis-note").hidden=!result.changedMaps.some(map=>map.fixedX || map.fixedY);
+  $("change-summary-overlap-note").hidden=!result.changedMaps.length;
+  dialog.showModal();
+}
+
 window.addEventListener("resize",()=>{
   for(const win of windows.values()) {
     if (win.restore) bounds(win,0,0,desk.clientWidth,desk.clientHeight);

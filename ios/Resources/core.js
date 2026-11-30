@@ -154,4 +154,77 @@ function compareMap(map, primary, comparison, base) {
   return incomplete ? null : false;
 }
 
+function fixedAxes(map) {
+  if (!map || map.candidate) return [null,null];
+  const {x,y}=mapAxes(map);
+  return [x,y].map(axis=>axis?.source==="editable" && Array.isArray(axis.values) ? axis.values : null);
+}
+
+function sameFixedAxis(before,after) {
+  return before===after || Boolean(before && after && before.length===after.length &&
+    before.every((value,index)=>value===after[index]));
+}
+
+function summarizeChanges(original,edited,maps,base,fixedBaseline,rangeLimit=150) {
+  const coverage=[], changedMaps=[], ranges=[], counts=new Map();
+  const countBytes=(start,end)=>{
+    let count=0;
+    for (let offset=start;offset<end;offset++) if (original[offset]!==edited[offset]) count++;
+    return count;
+  };
+  function section(span) {
+    if (!span || !Number.isSafeInteger(span.start) || !Number.isSafeInteger(span.length) ||
+        span.length<=0 || !Number.isSafeInteger(span.start+span.length)) return 0;
+    const start=Math.max(0,span.start), end=Math.min(edited.length,span.start+span.length);
+    if (start>=end) return 0;
+    const key=start+":"+end;
+    if (!counts.has(key)) {
+      coverage.push([start,end]);
+      counts.set(key,countBytes(start,end));
+    }
+    return counts.get(key);
+  }
+  for (const [index,map] of maps.entries()) {
+    if (!map || map.candidate) continue;
+    const width=storage(map.data)?.width;
+    const {x,y}=mapAxes(map);
+    const cells=section(width && {start:address(map.address)-base,length:map.rows*map.cols*width});
+    const xBytes=section(binaryAxisSpan(x,map.cols,base)), yBytes=section(binaryAxisSpan(y,map.rows,base));
+    const [oldX,oldY]=fixedBaseline[index] || [null,null];
+    const [newX,newY]=fixedAxes(map);
+    const fixedX=!sameFixedAxis(oldX,newX), fixedY=!sameFixedAxis(oldY,newY);
+    if (cells || xBytes || yBytes || fixedX || fixedY) {
+      changedMaps.push({index,cells,xBytes,yBytes,fixedX,fixedY});
+    }
+  }
+  let cursor=0, mapped=0, unmapped=0, rangeCount=0;
+  function scanGap(end) {
+    let start=-1;
+    for (;cursor<end;cursor++) {
+      if (original[cursor]!==edited[cursor]) {
+        if (start<0) start=cursor;
+      } else if (start>=0) {
+        recordRange(start,cursor);
+        start=-1;
+      }
+    }
+    if (start>=0) recordRange(start,end);
+  }
+  function recordRange(start,end) {
+    unmapped+=end-start;
+    rangeCount++;
+    if (ranges.length<rangeLimit) ranges.push({start,end});
+  }
+  coverage.sort((a,b)=>a[0]-b[0] || b[1]-a[1]);
+  for (const [start,end] of coverage) {
+    if (cursor<start) scanGap(start);
+    if (cursor<end) {
+      mapped+=countBytes(cursor,end);
+      cursor=end;
+    }
+  }
+  scanGap(edited.length);
+  return {changedMaps,ranges,rangeCount,unmapped,total:mapped+unmapped};
+}
+
 if (typeof module !== "undefined") module.exports = {address,storage,readRaw,scaled,encode,axisPoints,mapAxes,mapCellOffset,compareBytes,compareMap};

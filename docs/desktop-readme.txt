@@ -9,6 +9,9 @@ definitions (including custom axis values), and Binary Base into one
 .mbproject file. Use Projects > Open Project on macOS or Windows to
 resume from that file. Mapbench starts with an empty workspace.
 
+Change Summary is available from the toolbar and before binary export.
+It shows changed map cells, axes, and file offsets outside definitions.
+
 Use Import Maps to load a
 WinOLS KP pack, RomRaider XML, TunerPro XDF, ASAP2 A2L, DAMOS
 (.dam or .damos), or Mapbench JSON. Open
