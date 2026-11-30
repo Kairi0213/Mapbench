@@ -27,3 +27,4 @@ Each release commit restores the web workspace available in the saved package. E
 - **1.2.3** · macOS release snapshot · 2026-11-29T23:04:16.815Z · macOS host `9810a1b95f87042f3a9fd314f7bb689cb68d2f45b1c3deea8fce4947367d52d2` · converter `545ef407b072721ee5afd73c3a860521cef6d7c3c52b4e1fd372c969aa745a78`
 - **1.2.4** · macOS release snapshot · 2026-11-29T23:05:22.802Z · macOS host `0062a78964495e0f198de704b5826bf945557b3510478799be5a544294efa91d` · converter `545ef407b072721ee5afd73c3a860521cef6d7c3c52b4e1fd372c969aa745a78`
 - **1.2.5** · macOS release snapshot · 2026-11-29T23:11:10.249Z · macOS host `381ee2d936c86ebcf52cda1d3334d3b43d946f18d6abb02ec367a88674cefe9d` · converter `545ef407b072721ee5afd73c3a860521cef6d7c3c52b4e1fd372c969aa745a78`
+- **1.2.6** · macOS release snapshot · 2026-11-30T11:24:52.436Z · macOS host `9116331cc0b341c2d3ab66bfdd73df93f11580dc73cf310f794939a67d7219b3` · converter `545ef407b072721ee5afd73c3a860521cef6d7c3c52b4e1fd372c969aa745a78`
