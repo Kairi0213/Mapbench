@@ -5,7 +5,8 @@ Unzip the archive and open Mapbench.app. The app runs locally.
 Choose Mapbench > Settings (Command-comma) from the macOS menu bar.
 Use Appearance to switch between Light and Dark.
 Use Import Maps to load a
-WinOLS KP pack, RomRaider XML, TunerPro XDF, or Mapbench JSON. Open
+WinOLS KP pack, RomRaider XML, TunerPro XDF, ASAP2 A2L, DAMOS
+(.dam or .damos), or Mapbench JSON. Open
 Binary loads the matching raw dump. RomRaider definitions with more
 than one ROM require the matching binary to be opened first.
 Open Binary accepts any file extension, including files with none.
@@ -25,6 +26,8 @@ an edit, press Return to apply it to the selection, or press Escape to
 cancel. Undo restores the previous bytes in one step.
 Bulk Edit applies a value at the selected row and column positions
 in the open map and any other same-size maps you check.
+Adjust changes the selection by a percentage or interpolates along
+X, Y, or both axes. The preview shows values after binary rounding.
 Select an X or Y header and type to edit an axis point. Export Binary
 saves binary-backed axis changes. Save Maps saves fixed axis changes.
 From the top or left edge of the grid, press Up or Left to enter an

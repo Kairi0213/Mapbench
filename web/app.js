@@ -341,8 +341,10 @@ function createWindow(key,label,width,height) {
     win.addCandidate.hidden=true;
     win.bulkEdit=button("Bulk Edit…","Bulk Edit",()=>openBulkEditor(win));
     win.bulkEdit.hidden=true;
+    win.adjust=button("Adjust…","Adjust selected cells",()=>openAdjustEditor(win));
+    win.adjust.hidden=true;
     const actions=element("div","map-definition-actions");
-    actions.append(win.bulkEdit,button("Edit","Edit map definition",()=>openMapEditor(key)),
+    actions.append(win.adjust,win.bulkEdit,button("Edit","Edit map definition",()=>openMapEditor(key)),
       button("Remove","Remove map definition",()=>removeMap(key)),win.addCandidate);
     tools.append(actions);
   }
@@ -677,6 +679,110 @@ function applyBulkEdit(event) {
     error.hidden=false;
   }
 }
+let adjustContext=null;
+function interpolationWeights(values,first,last) {
+  if (first===last) return [0];
+  const portion=values.slice(first,last+1);
+  const distance=portion.at(-1)-portion[0];
+  const ordered=Number.isFinite(distance) && distance!==0 && portion.every((value,index)=>
+    Number.isFinite(value) && (index===0 || (distance>0 ? value>portion[index-1] : value<portion[index-1])));
+  return Array.from({length:last-first+1},(_,index)=>ordered ?
+    (portion[index]-portion[0])/distance : index/(last-first));
+}
+function openAdjustEditor(win) {
+  const target=bulkTarget(state.maps[win.mapIndex]);
+  if (!target || !win.grid) return;
+  const indices=gridSelectionIndices(win.grid,target.map.cols);
+  adjustContext={win,target,indices,rom:state.rom,base:state.base};
+  $("adjust-summary").textContent=title(target.map)+" · "+indices.length+
+    (indices.length===1 ? " selected cell" : " selected cells");
+  const form=$("adjust-form");
+  form.elements.namedItem("operation").value="percent";
+  form.elements.namedItem("percentage").value="";
+  refreshAdjustment();
+  $("adjust-editor").showModal();
+  form.elements.namedItem("percentage").focus();
+}
+function adjustmentPlan(fields) {
+  const context=adjustContext;
+  if (!context || state.rom!==context.rom || state.base!==context.base ||
+      state.maps[context.win.mapIndex]!==context.target.map) {
+    throw Error("The map or binary changed. Reopen Adjust.");
+  }
+  const {map,codec,start}=context.target;
+  const operation=fields.namedItem("operation").value;
+  const percent=signedDecimal(fields.namedItem("percentage").value);
+  if (operation==="percent" && !Number.isFinite(percent)) throw Error("Enter a percentage to preview.");
+  const first=context.indices[0], last=context.indices.at(-1);
+  const r0=Math.floor(first/map.cols), r1=Math.floor(last/map.cols), c0=first%map.cols, c1=last%map.cols;
+  if (operation==="x" && c1-c0<2) throw Error("Select at least three columns for X interpolation.");
+  if (operation==="y" && r1-r0<2) throw Error("Select at least three rows for Y interpolation.");
+  if (operation==="xy" && (r0===r1 || c0===c1)) throw Error("Select a rectangle spanning multiple rows and columns.");
+  const axes=mapAxes(map), conversion=map.value?.conversion;
+  const at=(row,col)=>start+mapCellOffset(map,row,col,codec.width);
+  const read=(row,col)=>scaled(readRaw(state.rom,at(row,col),codec),conversion);
+  const xs=operation==="x" || operation==="xy" ?
+    interpolationWeights(axisPoints(axes.x,map.cols,state.rom,state.base),c0,c1) : [];
+  const ys=operation==="y" || operation==="xy" ?
+    interpolationWeights(axisPoints(axes.y,map.rows,state.rom,state.base),r0,r1) : [];
+  const mix=(a,b,t)=>a*(1-t)+b*t;
+  const edits=[], examples=[];
+  for (const index of context.indices) {
+    const row=Math.floor(index/map.cols), col=index%map.cols, offset=at(row,col);
+    const before=read(row,col);
+    if (!Number.isFinite(before)) throw Error("The selection contains a non-finite value.");
+    let after;
+    switch(operation) {
+      case "percent": after=before*(1+percent/100);break;
+      case "x": after=mix(read(row,c0),read(row,c1),xs[col-c0]);break;
+      case "y": after=mix(read(r0,col),read(r1,col),ys[row-r0]);break;
+      case "xy": after=mix(mix(read(r0,c0),read(r0,c1),xs[col-c0]),
+        mix(read(r1,c0),read(r1,c1),xs[col-c0]),ys[row-r0]);break;
+      default: throw Error("Choose an adjustment operation.");
+    }
+    if (before===after) continue;
+    let bytes;
+    try {bytes=encode(after,map.data,conversion);}
+    catch (error) {throw Error("Row "+(row+1)+", column "+(col+1)+": "+error.message);}
+    if (!bytes.some((byte,i)=>byte!==state.rom[offset+i])) continue;
+    edits.push({offset,bytes});
+    if (examples.length<4) {
+      const precision=map.value?.precision;
+      const stored=scaled(readRaw(bytes,0,codec),conversion);
+      examples.push("R"+(row+1)+" C"+(col+1)+": "+format(before,precision)+" → "+format(stored,precision));
+    }
+  }
+  return {edits,examples};
+}
+function refreshAdjustment() {
+  const form=$("adjust-form");
+  $("adjust-percentage").hidden=form.elements.namedItem("operation").value!=="percent";
+  try {
+    const {edits,examples}=adjustmentPlan(form.elements);
+    $("adjust-preview").textContent=edits.length ?
+      edits.length+" changed "+(edits.length===1 ? "cell" : "cells")+"\n"+examples.join("\n") :
+      "No stored values would change.";
+    $("apply-adjust").disabled=!edits.length;
+  } catch (error) {
+    $("adjust-preview").textContent=error.message;
+    $("apply-adjust").disabled=true;
+  }
+}
+function applyAdjustment(event) {
+  event.preventDefault();
+  try {
+    const {edits}=adjustmentPlan(event.currentTarget.elements);
+    if (!edits.length) return;
+    const {win}=adjustContext;
+    const changed=writeBinaryEdits(edits,"Adjusted "+edits.length+" "+(edits.length===1 ? "cell" : "cells"));
+    $("adjust-editor").close();
+    adjustContext=null;
+    updateWindows(changed);
+    win.content.querySelector("td.grid-active")?.focus();
+  } catch (error) {
+    $("adjust-preview").textContent=error.message;
+  }
+}
 function drawMap(win,map,reference=false) {
   refreshView(win);
   if ((win.view==="2D" || win.view==="3D") &&
@@ -695,6 +801,7 @@ function drawMap(win,map,reference=false) {
   const valid = layoutOK && rom && codec && Number.isSafeInteger(base) &&
     base >= 0 && base+rows*cols*codec.width <= rom.length;
   if (win.bulkEdit) win.bulkEdit.hidden=!valid || map.candidate || hexGrid || win.view!=="Table";
+  if (win.adjust) win.adjust.hidden=!valid || map.candidate || hexGrid || win.view!=="Table";
   const note = !rom ? "Open matching binary to see values"
     : !layoutOK || !codec ? "Unsupported map layout or cell encoding"
     : !valid ? "Outside loaded range 0x"+hex(state.base)+"–0x"+hex(state.base+rom.length-1)
@@ -1506,7 +1613,7 @@ function receive(type,a,b) {
     $("search").value="";
     updateWindows();
     status("Imported "+state.maps.length.toLocaleString()+" maps · Binary Base 0x"+hex(state.base));
-    if (b.importDiagnostic) alert("XDF conversion notes:\n"+b.importDiagnostic.trim().split("\n").slice(0,6).join("\n"));
+    if (b.importDiagnostic) alert("Import notes:\n"+b.importDiagnostic.trim().split("\n").slice(0,6).join("\n"));
   } else if (type === "binary") {
     const bytes=fromBase64(b);
     if (state.romIdentity && !matchesRomRaider(state.romIdentity,bytes)) {
@@ -1570,6 +1677,10 @@ $("bulk-maps").onchange=()=>{
   $("apply-bulk").disabled=!$("bulk-maps").querySelector("input:checked");
 };
 $("cancel-bulk").onclick=()=>$("bulk-editor").close();
+$("adjust-form").oninput=refreshAdjustment;
+$("adjust-form").onchange=refreshAdjustment;
+$("adjust-form").onsubmit=applyAdjustment;
+$("cancel-adjust").onclick=()=>$("adjust-editor").close();
 function exportKPAxis(axis,count) {
   if (!axis) return undefined;
   if (axis.source==="image") return {...axis,stored:axis.stored || "absolute"};
@@ -1602,7 +1713,7 @@ function exportKPMap(map) {
 }
 $("save-maps").onclick=()=>{
   try {
-    const name=state.pack.replace(/\.(kp|json|xml|xdf)$/i,"");
+    const name=state.pack.replace(/\.(kp|json|xml|xdf|a2l|dam|damos)$/i,"");
     const document={schema:"xdfkit-model/1",project:{name:"Mapbench",version:"Mapbench Binary Base 0x"+hex(state.base)},
       objects:state.maps.filter(map=>map && !map.candidate).map(exportKPMap),
       categories:Array.from(state.categories,([id,name])=>({id,name}))};

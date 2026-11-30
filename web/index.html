@@ -168,4 +168,23 @@
     </div>
   </form>
 </dialog>
+<dialog id="adjust-editor" aria-labelledby="adjust-title">
+  <form id="adjust-form">
+    <h2 id="adjust-title">Adjust Selected Cells</h2>
+    <p id="adjust-summary"></p>
+    <div class="map-fields">
+      <label class="wide-field">Operation<select name="operation">
+        <option value="percent">Percentage change</option>
+        <option value="x">Interpolate along X</option>
+        <option value="y">Interpolate along Y</option>
+        <option value="xy">Bilinear interpolation</option>
+      </select></label>
+      <label id="adjust-percentage" class="wide-field">Change (%)<input name="percentage" placeholder="+10 or -5" inputmode="decimal" autocomplete="off"></label>
+    </div>
+    <p id="adjust-preview" role="status"></p>
+    <div class="map-editor-actions">
+      <button id="cancel-adjust" type="button">Cancel</button><button id="apply-adjust" class="primary">Apply</button>
+    </div>
+  </form>
+</dialog>
 <script src="core.js"></script><script src="app.js"></script></html>
