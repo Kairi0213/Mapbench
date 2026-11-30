@@ -9,6 +9,25 @@ let sequence = 0;
 let filterExtents=new WeakMap();
 let activeScan=null;
 const candidateFolder="Recognized unknown tables";
+const featureLoads=new Map();
+
+function loadFeature(name) {
+  if (!featureLoads.has(name)) {
+    const task=new Promise((resolve,reject)=>{
+      const script=document.createElement("script");
+      script.src=name+".js";
+      script.onload=resolve;
+      script.onerror=()=>{
+        script.remove();
+        featureLoads.delete(name);
+        reject(Error("Could not load the "+name+" tools."));
+      };
+      document.head.append(script);
+    });
+    featureLoads.set(name,task);
+  }
+  return featureLoads.get(name);
+}
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -341,11 +360,26 @@ function createWindow(key,label,width,height) {
   return win;
 }
 function refreshView(win) {
+  win.viewRequest=null;
   win.plotObserver?.disconnect();
   win.plotObserver=null;
   win.plotRedraw=null;
   win.format.hidden=win.view==="3D" || win.view==="Dump";
   for (const [view,control] of win.viewButtons) control.setAttribute("aria-pressed",view===win.view);
+}
+function plotReady(win,content,retry) {
+  if (typeof renderMapPlot==="function") return true;
+  const request={};
+  win.viewRequest=request;
+  content.replaceChildren(element("p","list-note","Loading plot…"));
+  loadFeature("plot").then(()=>{
+    if (win.root.isConnected && win.viewRequest===request) retry();
+  },error=>{
+    if (win.root.isConnected && win.viewRequest===request) {
+      content.replaceChildren(element("p","list-note",error.message));
+    }
+  });
+  return false;
 }
 function affectedMaps(edits) {
   let low=Infinity, high=-Infinity;
@@ -645,6 +679,8 @@ function applyBulkEdit(event) {
 }
 function drawMap(win,map,reference=false) {
   refreshView(win);
+  if ((win.view==="2D" || win.view==="3D") &&
+      !plotReady(win,win.content,()=>drawMap(win,typeof win.mapIndex==="number" ? state.maps[win.mapIndex] : map,reference))) return;
   if (win.addCandidate) win.addCandidate.hidden=!map.candidate;
   win.meta.classList.remove("has-heat");
   const rom=reference ? state.comparison.bytes : state.rom;
@@ -897,6 +933,7 @@ function showHex() {
   };
   win.render=()=>{
     refreshView(win);
+    if ((win.view==="2D" || win.view==="3D") && !plotReady(win,page,win.render)) return;
     start=Math.min(start,state.rom.length-1);
     input.value=hex(start);
     const trace=win.view==="2D";
@@ -1033,6 +1070,8 @@ async function scanForUnknownTables() {
   refresh();
   status("Scanning the binary for candidate tables…");
   try {
+    if (typeof recognizeTables!=="function") await loadFeature("recognize");
+    if (activeScan!==scan) return;
     const results=await recognizeTables(state.rom.slice(),state.maps.slice(),state.base,()=>activeScan===scan);
     if (activeScan!==scan) return;
     discardCandidates();
@@ -1052,20 +1091,24 @@ async function scanForUnknownTables() {
 
 let editingMap=null;
 const definitionTabs=Array.from(document.querySelectorAll("[data-definition-tab]"));
-const axisPanels=new Map(["x","y"].map(key=>{
-  const panel=$("map-"+key+"-fields");
-  panel.append($("axis-fields").content.cloneNode(true));
-  const fields=Array.from(panel.querySelectorAll("[name]"));
-  const byName=new Map(fields.map(field=>[field.name,field]));
-  for (const field of fields) field.name=key+"_"+field.name;
-  const syncSource=()=>{
-    for (const label of panel.querySelectorAll("[data-source]")) {
-      label.hidden=label.dataset.source!==byName.get("source").value;
-    }
-  };
-  byName.get("source").onchange=syncSource;
-  return [key,{fields:byName,syncSource,original:null,initial:{}}];
-}));
+const axisPanels=new Map();
+function initializeAxisPanels() {
+  if (axisPanels.size) return;
+  for (const key of ["x","y"]) {
+    const panel=$("map-"+key+"-fields");
+    panel.append($("axis-fields").content.cloneNode(true));
+    const fields=Array.from(panel.querySelectorAll("[name]"));
+    const byName=new Map(fields.map(field=>[field.name,field]));
+    for (const field of fields) field.name=key+"_"+field.name;
+    const syncSource=()=>{
+      for (const label of panel.querySelectorAll("[data-source]")) {
+        label.hidden=label.dataset.source!==byName.get("source").value;
+      }
+    };
+    byName.get("source").onchange=syncSource;
+    axisPanels.set(key,{fields:byName,syncSource,original:null,initial:{}});
+  }
+}
 function showDefinitionTab(key) {
   for (const tab of definitionTabs) {
     const active=tab.dataset.definitionTab===key;
@@ -1160,6 +1203,7 @@ function readAxisDefinition(key,count,oldCount) {
   return {axis:{source:"ordinal",value},changed:true};
 }
 function openMapEditor(index=null) {
+  initializeAxisPanels();
   const map=state.maps[index];
   const values=map?.value;
   const codec=map?.data;
@@ -1317,6 +1361,10 @@ function refreshPatchTables() {
 }
 function openPatchEditor() {
   if (!state.original) {alert("Open a binary to create a patch.");return;}
+  if (typeof findSoftwareNumbers!=="function") {
+    loadFeature("patch").then(openPatchEditor,error=>status(error.message));
+    return;
+  }
   const editor=$("patch-editor");
   if (editor.open) return;
   const fields=$("patch-form").elements;
@@ -1372,6 +1420,7 @@ async function applyPatchFile(name,data) {
   const original=state.rom;
   const snapshot=original.slice();
   try {
+    if (typeof parsePatch!=="function") await loadFeature("patch");
     const patch=await parsePatch(fromBase64(data));
     await verifyPatch(patch,snapshot,state.original);
     if (state.rom!==original || !bytesEqual(state.rom,snapshot)) {
@@ -1391,6 +1440,10 @@ async function applyPatchFile(name,data) {
 }
 function receive(type,a,b) {
   if (type==="romraider") {
+    if (typeof readRomRaider!=="function") {
+      loadFeature("romraider").then(()=>receive(type,a,b),error=>{status(error.message);alert(error.message);});
+      return;
+    }
     try {
       const pack=readRomRaider(b,state.original);
       receive("pack",a,pack);
