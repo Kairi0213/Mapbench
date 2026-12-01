@@ -8,9 +8,7 @@ Mapbench is an AI-developed repository created solely to make a quick open-sourc
 
 ## Download
 
-The [GitHub release](https://github.com/Kairi0213/Mapbench/releases/tag/v1.4.7) provides Mapbench 1.4.7 for Apple silicon macOS, Windows x64 and ARM64, and iOS. The Windows ZIP includes `Mapbench.exe` and its supporting files. For iOS, use the Xcode project to install on a device or choose the separate Apple silicon Simulator build.
-
-The local builds are Mapbench 1.4.8 for desktop and iOS, and Mapbench 1.4.9 for macOS paired with ECU File Library 1.4. See [Build](#build) to compile the current source.
+The [latest GitHub release](https://github.com/Kairi0213/Mapbench/releases/tag/v1.4.9) includes Mapbench 1.4.9 and ECU File Library 1.4 for Apple silicon macOS, plus Mapbench 1.4.8 for Windows x64, Windows ARM64, and iOS. The Windows ZIP includes `Mapbench.exe` and its supporting files. For iOS, use the Xcode project to install on a device or choose the separate Apple silicon Simulator build.
 
 ## ECU File Library for macOS
 
