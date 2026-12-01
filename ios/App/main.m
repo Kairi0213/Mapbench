@@ -5,6 +5,10 @@
 
 extern char *MBConvertMaps(void *data, int length, char *filename, char *format, char *output);
 
+static NSString *const ThemeDefaultsKey = @"MapbenchTheme";
+static BOOL IsTheme(id theme) {
+    return [@[@"light", @"dark", @"terminal", @"midnight", @"drafting"] containsObject:theme ?: NSNull.null];
+}
 static const NSUInteger transferLimit = 160 * 1024 * 1024;
 static NSString *const pickerExport = @"documentExport";
 
@@ -22,7 +26,8 @@ static NSString *const pickerExport = @"documentExport";
     WKWebViewConfiguration *config = [WKWebViewConfiguration new];
     config.websiteDataStore = WKWebsiteDataStore.nonPersistentDataStore;
     [config.userContentController addScriptMessageHandler:self name:@"desktop"];
-    NSString *theme = self.traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark ? @"dark" : @"light";
+    NSString *theme = [NSUserDefaults.standardUserDefaults stringForKey:ThemeDefaultsKey];
+    if (!IsTheme(theme)) theme = self.traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark ? @"dark" : @"light";
     NSString *source = [NSString stringWithFormat:@"window.mapbenchTheme='%@';", theme];
     [config.userContentController addUserScript:[[WKUserScript alloc] initWithSource:source
         injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES]];
@@ -187,7 +192,11 @@ static NSString *const pickerExport = @"documentExport";
     NSDictionary *request = message.body;
     NSString *command = request[@"command"];
     if (![command isKindOfClass:NSString.class]) return;
-    if ([@[@"openBIN",@"openKP",@"openComparison",@"openPatch",@"openProject"] containsObject:command]) {
+    if ([command isEqualToString:@"setTheme"] && IsTheme(request[@"data"])) {
+        NSString *theme = request[@"data"];
+        [NSUserDefaults.standardUserDefaults setObject:theme forKey:ThemeDefaultsKey];
+        [self send:@[@"theme",theme]];
+    } else if ([@[@"openBIN",@"openKP",@"openComparison",@"openPatch",@"openProject"] containsObject:command]) {
         NSArray *types = @[UTTypeItem];
         UIDocumentPickerViewController *picker = [[UIDocumentPickerViewController alloc] initForOpeningContentTypes:types asCopy:NO];
         [self showPicker:picker request:@{@"kind":command}];

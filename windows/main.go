@@ -82,8 +82,8 @@ func run() error {
 		return err
 	}
 	theme := "light"
-	if saved, _ := os.ReadFile(filepath.Join(config, "appearance")); string(saved) == "dark" {
-		theme = "dark"
+	if saved, _ := os.ReadFile(filepath.Join(config, "appearance")); knownTheme(string(saved)) {
+		theme = string(saved)
 	}
 
 	page := (&url.URL{Scheme: "file", Path: "/" + filepath.ToSlash(index)}).String()
@@ -317,6 +317,15 @@ func writeAtomic(path string, data []byte) error {
 		return closeErr
 	}
 	return windows.MoveFileEx(utf16Ptr(file.Name()), utf16Ptr(path), windows.MOVEFILE_REPLACE_EXISTING|windows.MOVEFILE_WRITE_THROUGH)
+}
+
+func knownTheme(theme string) bool {
+	switch theme {
+	case "light", "dark", "terminal", "midnight", "drafting":
+		return true
+	default:
+		return false
+	}
 }
 
 func (d *desktop) setTheme(theme string) {

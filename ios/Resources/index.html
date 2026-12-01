@@ -262,7 +262,15 @@
     <button type="button" data-command="recognizeTables">Recognize Tables</button>
     <button type="button" data-command="createPatch">Export Patch…</button>
     <button type="button" data-command="choosePatch">Apply Patch…</button>
-    <button type="button" id="mobile-appearance">Switch Appearance</button>
+    <label class="mobile-theme" for="mobile-appearance">Appearance
+      <select id="mobile-appearance">
+        <option value="light">Vista Light</option>
+        <option value="dark">Vista Dark</option>
+        <option value="terminal">Terminal</option>
+        <option value="midnight">Midnight</option>
+        <option value="drafting">Drafting Paper</option>
+      </select>
+    </label>
     <form method="dialog"><button>Close</button></form>
   </div>
 </dialog>

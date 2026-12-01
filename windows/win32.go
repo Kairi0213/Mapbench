@@ -103,6 +103,9 @@ func installMenu(hwnd uintptr, d *desktop) {
 		203: func() { d.send("createProject", "") },
 		300: func() { d.setTheme("light") },
 		301: func() { d.setTheme("dark") },
+		302: func() { d.setTheme("terminal") },
+		303: func() { d.setTheme("midnight") },
+		304: func() { d.setTheme("drafting") },
 	}
 	menubar, _, _ := createMenu.Call()
 	for _, group := range []struct {
@@ -123,7 +126,7 @@ func installMenu(hwnd uintptr, d *desktop) {
 		{"&Settings", []struct {
 			id    uintptr
 			label string
-		}{{300, "Light Appearance"}, {301, "Dark Appearance"}}},
+		}{{300, "Vista Light"}, {301, "Vista Dark"}, {302, "Terminal"}, {303, "Midnight"}, {304, "Drafting Paper"}}},
 	} {
 		popup, _, _ := createPopupMenu.Call()
 		for _, entry := range group.entries {

@@ -2,6 +2,7 @@
 
 Mapbench is a local calibration workspace for iPhone and iPad running iOS or iPadOS 16 or later.
 
+- Choose **Projects → Appearance** to switch between Vista Light, Vista Dark, Terminal, Midnight, and Drafting Paper.
 - Choose **Projects → Open Project** to load a desktop `.mbproject` from Files. **Save Project** uses the same format.
 - Open a binary and import definitions separately using the file and import icons. Supported definitions include unencrypted KP, XDF, RomRaider XML, A2L, DAMOS, and Mapbench JSON.
 - Tap **Maps** to show the map list. An open map fills the workspace. Use the table selector in the top bar to switch between open maps or between the original and comparison tables.

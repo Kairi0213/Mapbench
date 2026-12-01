@@ -10,6 +10,17 @@ Mapbench is an AI-developed repository created solely to make a quick open-sourc
 
 [Get Mapbench 1.4.7](https://github.com/Kairi0213/Mapbench/releases/tag/v1.4.7) for Apple silicon macOS, Windows x64 or ARM64, or iOS. The Windows ZIP includes the executable and its supporting files. The iOS download includes an Xcode project for device installation, and there is a separate Apple silicon Simulator build.
 
+## ECU File Library
+
+The Apple silicon macOS companion organizes stock families, revisions, map packs, and logs. It adds review status, source lineage, revision reports, and a log-to-map overlay when used with Mapbench. Build it with `./ecu-library/build.sh` and place both app bundles in the same folder for automatic handoff. [ECU File Library usage](ecu-library/Readme.txt)
+
+## New in 1.4.8
+
+- Three new appearance styles alongside Vista Light and Vista Dark. Choose Terminal, Midnight, or Drafting Paper.
+- Desktop Maps sidebar resizing by mouse or keyboard. Double-click the divider to reset the width.
+- iPhone and iPad row-axis columns fit their widest value.
+- On macOS, ECU File Library can open a binary and its inherited map pack in Mapbench. Choose **File → Save as Library Revision…** to send the edited binary back to its stock family.
+
 ## New in 1.4.7
 
 - **Project Revisions** saves named checkpoints inside a `.mbproject`. Compare two checkpoints or a checkpoint with the current binary. Restore the entire workspace or just a compatible map’s cells, X axis, or Y axis. Choose **Save Project** to keep revisions in the file.
@@ -27,6 +38,7 @@ Mapbench is an AI-developed repository created solely to make a quick open-sourc
 
 ### Map workspace and editing
 
+- Choose Vista Light, Vista Dark, Terminal, Midnight, or Drafting Paper in Appearance settings.
 - Browse maps in folders, search by name, and filter by dimensions, minimum, maximum, or value span.
 - Inspect tables as heatmaps with minimum and maximum values, 2D address traces, and rotatable 3D surfaces. Switch between decimal and hex values, or browse raw bytes in Hex View.
 - Create, edit, and remove map definitions. Configure independent X and Y axes with their own addresses, storage widths, byte order, scaling, and offsets. Edit fixed or binary-backed axis values and work with signed and single-row or single-column maps.

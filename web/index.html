@@ -31,7 +31,7 @@
   </button>
 </header>
 <main>
-  <aside>
+  <aside id="maps-sidebar">
     <div class="aside-head"><strong>Calibration maps</strong><small id="count"></small></div>
     <input type="search" id="search" placeholder="Find a map…" aria-label="Find a map">
     <details id="map-filters">
@@ -56,6 +56,7 @@
     <p id="comparison-summary" hidden></p>
     <div id="list"></div>
   </aside>
+  <div id="maps-resize" role="separator" aria-label="Resize Maps sidebar" aria-orientation="vertical" aria-controls="maps-sidebar" tabindex="0"></div>
   <section class="desk" id="desk" aria-label="Table workspace">
     <div class="empty"><div class="mark">▦</div><h1>Calibration workspace</h1>
     <p>Import map definitions and open their matching binary.<br>Choose a map in the sidebar to open its table.</p>
@@ -69,6 +70,46 @@
     <button>Apply</button>
   </form>
   <span id="status" role="status">Ready</span></footer>
+<dialog id="library-tools-dialog" aria-labelledby="library-tools-title">
+  <h2 id="library-tools-title">Library Tools</h2>
+  <p id="library-review-status"></p>
+  <ul id="library-compatibility"></ul>
+  <div class="library-actions">
+    <button id="library-compare-source" type="button">Compare with Source</button>
+    <button id="library-compare-stock" type="button">Compare with Stock</button>
+    <button id="library-draft" type="button" hidden>Edit Draft Copy</button>
+    <button id="library-export-report" type="button">Export Revision Report…</button>
+  </div>
+  <section id="library-log-controls" hidden>
+    <h3 id="library-log-name"></h3>
+    <div class="library-log-fields">
+      <label>Map <select id="library-log-map"></select></label>
+      <label>X channel <select id="library-log-x"></select></label>
+      <label>Y channel <select id="library-log-y"></select></label>
+      <label>Range channel <select id="library-log-time"></select></label>
+      <label>Start <input id="library-log-start" type="number" step="any"></label>
+      <label>End <input id="library-log-end" type="number" step="any"></label>
+    </div>
+    <p>Use channels with the same units as the map axes. Samples are assigned to the nearest breakpoint.</p>
+    <p id="library-log-error" role="status"></p>
+    <div class="library-actions">
+      <button id="library-log-apply" type="button">Apply Log Overlay</button>
+      <button id="library-log-clear" type="button">Clear Overlay</button>
+    </div>
+  </section>
+  <div class="map-editor-actions"><button id="library-tools-close" type="button">Close</button></div>
+</dialog>
+<dialog id="library-revision-dialog" aria-labelledby="library-revision-title">
+  <form id="library-revision-form">
+    <h2 id="library-revision-title">Save as Library Revision</h2>
+    <label>Name <input name="name" required maxlength="120"></label>
+    <label>Notes <textarea name="notes" rows="4" maxlength="4000"></textarea></label>
+    <div class="map-editor-actions">
+      <button id="library-revision-cancel" type="button">Cancel</button>
+      <button type="submit" class="primary">Save Revision</button>
+    </div>
+  </form>
+</dialog>
 <dialog id="axis-resample-dialog" aria-labelledby="axis-resample-title">
   <h2 id="axis-resample-title">Resample Axis</h2>
   <p id="axis-resample-description"></p>

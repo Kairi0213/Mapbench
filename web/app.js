@@ -7,6 +7,11 @@ const state = {maps:[], categories:new Map(), rom:null, original:null, history:[
   comparison:null, differences:[], mapsDirty:false, fixedAxisBaseline:[], revisions:[]};
 let sequence = 0;
 let projectName="";
+let ecuLibraryLink=null, libraryLog=null, libraryOverlay=null, libraryReadOnly=false;
+function clearLibraryLink() { ecuLibraryLink=libraryLog=libraryOverlay=null;libraryReadOnly=false; }
+function requireLibraryWrite() {
+  if (libraryReadOnly) throw Error("This tested revision is read-only. Choose File → Library Tools → Edit Draft Copy.");
+}
 let savedProject=null;
 let pendingProjectSave=null;
 let projectSaveToken=0;
@@ -427,6 +432,7 @@ function updateWindows(edits) {
   refresh();
 }
 function writeBinaryEdits(edits,message) {
+  requireLibraryWrite();
   const changed=edits.filter(({offset,bytes})=>bytes.some((byte,index)=>byte!==state.rom[offset+index]));
   if (!changed.length) return [];
   const chunks=changed.map(({offset,bytes})=>({offset,previous:state.rom.slice(offset,offset+bytes.length)}));
@@ -931,7 +937,7 @@ function drawMap(win,map,reference=false) {
   refreshView(win);
   if ((win.view==="2D" || win.view==="3D") &&
       !plotReady(win,win.content,()=>drawMap(win,typeof win.mapIndex==="number" ? state.maps[win.mapIndex] : map,reference))) return;
-  if (win.addCandidate) win.addCandidate.hidden=!map.candidate;
+  if (win.addCandidate) win.addCandidate.hidden=!map.candidate || libraryReadOnly;
   win.meta.classList.remove("has-heat");
   const rom=reference ? state.comparison.bytes : state.rom;
   const otherRom=reference ? state.rom : state.comparison?.bytes;
@@ -944,10 +950,10 @@ function drawMap(win,map,reference=false) {
     rows > 0 && cols > 0 && rows*cols <= 50000 && cols <= 1024;
   const valid = layoutOK && rom && codec && Number.isSafeInteger(base) &&
     base >= 0 && base+rows*cols*codec.width <= rom.length;
-  if (win.bulkEdit) win.bulkEdit.hidden=!valid || map.candidate || hexGrid || win.view!=="Table";
-  if (win.adjust) win.adjust.hidden=!valid || map.candidate || hexGrid || win.view!=="Table";
+  if (win.bulkEdit) win.bulkEdit.hidden=!valid || libraryReadOnly || map.candidate || hexGrid || win.view!=="Table";
+  if (win.adjust) win.adjust.hidden=!valid || libraryReadOnly || map.candidate || hexGrid || win.view!=="Table";
   if (win.inlineAdjust) win.inlineAdjust.hidden=win.adjust.hidden;
-  if (win.restoreStock) win.restoreStock.hidden=win.resampleAxis.hidden=!valid || map.candidate || win.view!=="Table";
+  if (win.restoreStock) win.restoreStock.hidden=win.resampleAxis.hidden=!valid || libraryReadOnly || map.candidate || win.view!=="Table";
   const note = !rom ? "Open matching binary to see values"
     : !layoutOK || !codec ? "Unsupported map layout or cell encoding"
     : !valid ? "Outside loaded range 0x"+hex(state.base)+"–0x"+hex(state.base+rom.length-1)
@@ -1016,7 +1022,7 @@ function drawMap(win,map,reference=false) {
       label.classList.add("comparison-difference");
       details.push("Other binary: "+format(other,precision));
     }
-    if (!reference && !map.candidate && Number.isFinite(value) &&
+    if (!reference && !libraryReadOnly && !map.candidate && Number.isFinite(value) &&
         (!axis || ["image","editable","ordinal"].includes(axis.source))) {
       const axisName=key.toUpperCase()+" axis";
       details.push("Type or press Return to edit "+axisName);
@@ -1052,6 +1058,7 @@ function drawMap(win,map,reference=false) {
   const body = table.createTBody();
   const heatCells = [];
   const entries=[];
+  const visits=libraryOverlay && libraryOverlay.mapIndex===win.mapIndex && !reference ? libraryOverlayCounts(cols,rows,xs,ys) : null;
   let low=Infinity, high=-Infinity;
   for (let r=0; r<rows; r++) {
     const row=body.insertRow();
@@ -1063,7 +1070,7 @@ function drawMap(win,map,reference=false) {
       const raw=valid ? readRaw(rom,offset,codec) : NaN;
       const value=scaled(raw,map.value?.conversion);
       const cell=row.insertCell();
-      const editable=Boolean(valid && Number.isFinite(value) && !reference && !hexGrid && !map.candidate);
+      const editable=Boolean(valid && Number.isFinite(value) && !reference && !libraryReadOnly && !hexGrid && !map.candidate);
       entries.push({cell,offset,value,editable});
       if (editable) cell.classList.add("editable");
       const bits=valid && hexGrid ? readBits(rom,offset,codec) : NaN;
@@ -1075,6 +1082,10 @@ function drawMap(win,map,reference=false) {
       low=Math.min(low,heat);
       high=Math.max(high,heat);
       cell.title = "Map address 0x"+hex(offset+state.base)+" · file offset 0x"+hex(offset)+" · raw "+raw;
+      if (visits?.[r*cols+c]) {
+        cell.dataset.logVisits=String(visits[r*cols+c]);
+        cell.title+=" · "+visits[r*cols+c]+" log samples";
+      }
       if (otherRom && compareBytes(rom,otherRom,offset,codec.width)) {
         cell.classList.add("comparison-difference");
         const other=readRaw(otherRom,offset,codec);
@@ -1319,6 +1330,7 @@ function folderIdFor(name) {
   return id;
 }
 function promoteCandidate(index) {
+  if (libraryReadOnly) {status("This tested revision is read-only.");return;}
   const candidate=state.maps[index];
   if (!candidate?.candidate) return;
   activeScan=null;
@@ -1470,6 +1482,7 @@ function readAxisDefinition(key,count,oldCount) {
   return {axis:{source:"ordinal",value},changed:true};
 }
 function openMapEditor(index=null) {
+  if (libraryReadOnly) {status("This tested revision is read-only.");return;}
   initializeAxisPanels();
   const map=state.maps[index];
   const values=map?.value;
@@ -1503,6 +1516,7 @@ function openMapEditor(index=null) {
   form.elements.namedItem("name").focus();
 }
 function removeMap(index) {
+  if (libraryReadOnly) {status("This tested revision is read-only.");return;}
   const map=state.maps[index];
   if (!map) return;
   confirmAction("Remove “"+title(map)+"” from the map list?",()=>{
@@ -1683,6 +1697,7 @@ async function savePatch(event) {
   }
 }
 async function applyPatchFile(name,data) {
+  if (libraryReadOnly) {status("This tested revision is read-only.");return;}
   if (!state.rom) {alert("Open the target binary first.");return;}
   const original=state.rom;
   const snapshot=original.slice();
@@ -1781,6 +1796,7 @@ async function openProject(name,data) {
     collapsedFolders.clear();
     $("search").value="";
     projectName=name;
+    clearLibraryLink();
     pendingProjectSave=null;
     savedProject=projectCheckpoint(projectMetadata());
     updateWindows();
@@ -1799,7 +1815,80 @@ async function chooseRevisions() {
     if (state.rom?.length) openProjectRevisions();
   } catch (error) {status(error.message);alert(error.message);}
 }
+function validIncomingPack(pack) {
+  return Array.isArray(pack?.objects) && pack.objects.every(map=>map && typeof map==="object" &&
+    (!map.categories || Array.isArray(map.categories))) &&
+    Array.isArray(pack.categories || []) &&
+    (pack.categories || []).every(category=>category && typeof category.name==="string");
+}
+let libraryOpenToken=0;
+async function openLibraryWorkspace(name,payload) {
+  const token=++libraryOpenToken, previous=state.rom;
+  try {
+    const bytes=fromBase64(payload.binary);
+    if (!bytes.length) throw Error("The library binary is empty.");
+    const [kind,packName,definition]=payload.pack;
+    let pack=kind==="pack" ? definition : {objects:[],categories:[]};
+    if (kind==="romraider") {
+      if (typeof readRomRaider!=="function") await loadFeature("romraider");
+      pack=readRomRaider(definition,bytes);
+      if (pack.warnings.length) pack.importDiagnostic=pack.warnings.join("\n");
+    }
+    if (!validIncomingPack(pack)) throw Error("The attached map pack contains invalid definitions.");
+    if (token!==libraryOpenToken || previous!==state.rom) return;
+    const load=()=>{
+      if (token!==libraryOpenToken || previous!==state.rom) return;
+      projectOpenToken++;
+      activeScan=null;
+      for (const key of windows.keys()) closeWindow(key,false);
+      Object.assign(state,{
+        original:bytes.slice(),rom:bytes,bin:name,pack:"",romIdentity:null,
+        comparison:null,differences:[],history:[],revisions:[],maps:[],categories:new Map(),
+        mapsDirty:false,fixedAxisBaseline:[]
+      });
+      projectName="";
+      clearLibraryLink();
+      ecuLibraryLink=payload.link || null;
+      libraryLog=payload.log || null;
+      libraryReadOnly=ecuLibraryLink?.review==="Tested";
+      savedProject=null;
+      pendingProjectSave=null;
+      receive("pack",packName || "",pack);
+      status("Opened from ECU File Library · "+name+(packName ? " · "+packName : "")+(libraryReadOnly ? " · Tested, read-only" : ""));
+      if (libraryLog || libraryReadOnly || (Number(ecuLibraryLink?.stockSize)>0 && Number(ecuLibraryLink.stockSize)!==bytes.length)) {
+        showLibraryTools();
+      }
+    };
+    const dirty=savedProject ? !projectMatches(savedProject) : state.mapsDirty || state.history.length || state.revisions.length;
+    if (dirty) confirmAction("Discard unsaved workspace changes and open the library file?",load);
+    else load();
+  } catch (error) {
+    status(error.message);
+    alert(error.message);
+  }
+}
+async function showLibraryTools() {
+  if (!ecuLibraryLink) { alert("Open a file from ECU File Library first."); return; }
+  try {
+    if (typeof openLibraryTools!=="function") await loadFeature("library-tools");
+    if (ecuLibraryLink) openLibraryTools();
+  } catch (error) {status(error.message);}
+}
 function receive(type,a,b) {
+  if (type==="showLibraryTools") return showLibraryTools();
+  if (type==="libraryComparison") {
+    if (ecuLibraryLink?.fileID!==b.fileID) return;
+    return receive("comparison",a,b.data);
+  }
+  if (type==="libraryWorkspace") return openLibraryWorkspace(a,b);
+  if (type==="saveLibraryRevision") {
+    if (!ecuLibraryLink || !state.rom?.length) {alert("Open a binary from ECU File Library to save a revision back to its stock family.");return;}
+    const form=$("library-revision-form");
+    form.elements.namedItem("name").value=state.bin.replace(/\.[^./]+$/,"").slice(0,110)+" edited";
+    form.elements.namedItem("notes").value="";
+    $("library-revision-dialog").showModal();
+    return;
+  }
   if (type==="chooseRevisions") return chooseRevisions();
   if (type==="chooseProject") {chooseProject();return;}
   if (type==="createProject") {return saveProject();}
@@ -1852,9 +1941,7 @@ function receive(type,a,b) {
     return;
   }
   if (type === "pack") {
-    if (!Array.isArray(b.objects) || !b.objects.every(map=>map && typeof map==="object" &&
-        (!map.categories || Array.isArray(map.categories))) ||
-        !(b.categories || []).every(category=>category && typeof category.name==="string")) {
+    if (!validIncomingPack(b)) {
       status("This file contains invalid map definitions.");
       return;
     }
@@ -1896,6 +1983,7 @@ function receive(type,a,b) {
     state.rom=bytes;
     state.original=state.rom.slice();
     state.bin=a;
+    clearLibraryLink();
     state.revisions=[];
     projectName="";
     savedProject=null;
@@ -1925,7 +2013,7 @@ $("map-filter-form").oninput=refresh;
 $("map-filter-form").onsubmit=event=>event.preventDefault();
 $("map-filter-form").onreset=()=>queueMicrotask(refresh);
 function applyTheme(theme) {
-  document.documentElement.dataset.theme=theme === "light" ? "light" : "dark";
+  document.documentElement.dataset.theme=["light","dark","terminal","midnight","drafting"].includes(theme) ? theme : "dark";
 }
 applyTheme(window.mapbenchTheme);
 $("bin").onclick=()=>{
@@ -2039,6 +2127,20 @@ $("undo").onclick=()=>{
     updateWindows(edit.chunks || [edit]);
   }
 };
+$("library-revision-cancel").onclick=()=>$("library-revision-dialog").close();
+$("library-revision-form").onsubmit=async event=>{
+  event.preventDefault();
+  if (!ecuLibraryLink || !state.rom?.length) return;
+  const fields=new FormData(event.currentTarget), name=fields.get("name").trim(), notes=fields.get("notes");
+  if (!name) return;
+  const link=ecuLibraryLink, rom=state.rom;
+  try {
+    if (typeof libraryReport!=="function") await loadFeature("library-tools");
+    if (ecuLibraryLink!==link || state.rom!==rom) return;
+    $("library-revision-dialog").close();
+    native("sendLibraryRevision",{...link,name,notes,report:libraryReport(name,notes),data:toBase64(rom)});
+  } catch (error) {status(error.message);alert(error.message);}
+};
 $("axis-resample-cancel").onclick=()=>$("axis-resample-dialog").close();
 if ($("project-revisions")) $("project-revisions").onclick=chooseRevisions;
 $("change-summary").onclick=$("export").onclick=openChangeSummary;
@@ -2095,10 +2197,53 @@ function openChangeSummary() {
   dialog.showModal();
 }
 
-window.addEventListener("resize",()=>{
-  for(const win of windows.values()) {
+function fitWorkspaceWindows() {
+  for (const win of windows.values()) {
     if (win.restore) bounds(win,0,0,desk.clientWidth,desk.clientHeight);
     else bounds(win,...windowBounds(win));
   }
-});
+}
+const mapsSidebar=$("maps-sidebar"), mapsResize=$("maps-resize"), workspace=mapsResize.parentElement;
+const mapsMinWidth=185;
+let mapsPreferredWidth=null, mapsDrag=null;
+function resizeMapsSidebar() {
+  const maxWidth=Math.max(mapsMinWidth,Math.min(580,Math.floor(workspace.clientWidth*0.55)));
+  if (mapsPreferredWidth===null) workspace.style.removeProperty("--maps-width");
+  else workspace.style.setProperty("--maps-width",Math.max(mapsMinWidth,Math.min(maxWidth,mapsPreferredWidth))+"px");
+  mapsResize.setAttribute("aria-valuemin",String(mapsMinWidth));
+  mapsResize.setAttribute("aria-valuemax",String(maxWidth));
+  mapsResize.setAttribute("aria-valuenow",String(mapsSidebar.offsetWidth));
+  fitWorkspaceWindows();
+}
+mapsResize.onpointerdown=event=>{
+  if (event.button!==0 || mapsDrag) return;
+  event.preventDefault();
+  mapsResize.focus();
+  mapsResize.setPointerCapture(event.pointerId);
+  mapsDrag={id:event.pointerId,x:event.clientX,width:mapsSidebar.offsetWidth};
+  mapsResize.classList.add("dragging");
+};
+mapsResize.onpointermove=event=>{
+  if (!mapsDrag || event.pointerId!==mapsDrag.id) return;
+  mapsPreferredWidth=mapsDrag.width+event.clientX-mapsDrag.x;
+  resizeMapsSidebar();
+};
+mapsResize.onlostpointercapture=()=>{
+  mapsDrag=null;
+  mapsResize.classList.remove("dragging");
+};
+mapsResize.ondblclick=()=>{
+  mapsPreferredWidth=null;
+  resizeMapsSidebar();
+};
+mapsResize.onkeydown=event=>{
+  const width=mapsSidebar.offsetWidth, step=event.shiftKey ? 40 : 10;
+  const widths={ArrowLeft:width-step,ArrowRight:width+step,Home:mapsMinWidth,End:580};
+  if (!(event.key in widths)) return;
+  event.preventDefault();
+  mapsPreferredWidth=widths[event.key];
+  resizeMapsSidebar();
+};
+window.addEventListener("resize",resizeMapsSidebar);
+resizeMapsSidebar();
 refresh();

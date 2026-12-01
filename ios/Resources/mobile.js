@@ -32,15 +32,16 @@ document.addEventListener("mobile-window-close",()=>{
   else if (![...windows.values()].some(win=>win.root.classList.contains("active"))) focus([...windows.values()].at(-1));
   updateMobileWindows();
 });
-$("mobile-projects").onclick=()=>mobileMenu.showModal();
+$("mobile-projects").onclick=()=>{
+  $("mobile-appearance").value=document.documentElement.dataset.theme;
+  mobileMenu.showModal();
+};
 for (const item of mobileMenu.querySelectorAll("[data-command]")) {
   item.onclick=()=>{
     mobileMenu.close();
     receive(item.dataset.command,"");
   };
 }
-$("mobile-appearance").onclick=()=>{
-  receive("theme",document.documentElement.dataset.theme==="light" ? "dark" : "light");
-};
+$("mobile-appearance").onchange=event=>native("setTheme",{data:event.currentTarget.value});
 $("mobile-value-cancel").onclick=()=>$("mobile-value").close();
 showMaps(true);

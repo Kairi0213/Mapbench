@@ -1011,7 +1011,7 @@ function drawMap(win,map,reference=false) {
     renderMapPlot(win,map,values,xs,ys,low,high);
     return;
   }
-  const table = element("table");
+  const table = element("table","calibration-table");
   const head = table.createTHead().insertRow();
   const referenceX=otherRom ? axisPoints(axes.x,cols,otherRom,state.base) : [];
   const referenceY=otherRom ? axisPoints(axes.y,rows,otherRom,state.base) : [];
@@ -1055,7 +1055,10 @@ function drawMap(win,map,reference=false) {
     return label;
   }
   const axisUnits = [axes.y,axes.x].map(axis=>axis?.value?.units || axis?.value?.description || "").filter(Boolean).join(" / ");
-  head.append(element("th",null,axisUnits || "Y / X"));
+  const corner=element("th");
+  corner.title=axisUnits || "Y / X";
+  corner.append(element("span","calibration-axis-caption",corner.title));
+  head.append(corner);
   const headers={x:[],y:[]};
   for (let c=0; c<cols; c++) {
     const header=axisLabel(xs[c],referenceX[c],axes.x,c,cols,"x");
@@ -1938,7 +1941,7 @@ $("map-filter-form").oninput=refresh;
 $("map-filter-form").onsubmit=event=>event.preventDefault();
 $("map-filter-form").onreset=()=>queueMicrotask(refresh);
 function applyTheme(theme) {
-  document.documentElement.dataset.theme=theme === "light" ? "light" : "dark";
+  document.documentElement.dataset.theme=["light","dark","terminal","midnight","drafting"].includes(theme) ? theme : "dark";
 }
 applyTheme(window.mapbenchTheme);
 $("bin").onclick=()=>{

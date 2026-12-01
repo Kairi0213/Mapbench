@@ -3,7 +3,7 @@ Apple silicon Mac
 
 Unzip the archive and open Mapbench.app. The app runs locally.
 Choose Mapbench > Settings (Command-comma) from the macOS menu bar.
-Use Appearance to switch between Light and Dark.
+Use Appearance to choose Vista Light, Vista Dark, Terminal, Midnight, or Drafting Paper.
 Projects > Save Project bundles the original and edited binary, map
 definitions (including custom axis values), and Binary Base into one
 .mbproject file. Use Projects > Open Project on macOS or Windows to

@@ -130,6 +130,7 @@ $("revision-compare").onclick=()=>{
   } catch (error) {revisionError(error);}
 };
 $("revision-restore").onclick=()=>{
+  if (libraryReadOnly) {revisionError(Error("This tested revision is read-only."));return;}
   const revision=selectedRevision();
   confirmAction("Restore the binary and map definitions from “"+revision.name+"”? Save a revision of your current work first if you want to keep it.",()=>{
     if (!state.revisions.includes(revision)) return;
@@ -156,6 +157,7 @@ $("revision-restore").onclick=()=>{
 };
 $("revision-restore-section").onclick=()=>{
   try {
+    requireLibraryWrite();
     const revision=selectedRevision(), index=Number(revisionMap.value);
     const {key,section}=revisionMapSections().find(item=>item.key===$("revision-section").value);
     const map=state.maps[index];
