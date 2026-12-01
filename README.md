@@ -8,11 +8,25 @@ Mapbench is an AI-developed repository created solely to make a quick open-sourc
 
 ## Download
 
-[Get Mapbench 1.4.7](https://github.com/Kairi0213/Mapbench/releases/tag/v1.4.7) for Apple silicon macOS, Windows x64 or ARM64, or iOS. The Windows ZIP includes the executable and its supporting files. The iOS download includes an Xcode project for device installation, and there is a separate Apple silicon Simulator build.
+The [GitHub release](https://github.com/Kairi0213/Mapbench/releases/tag/v1.4.7) provides Mapbench 1.4.7 for Apple silicon macOS, Windows x64 and ARM64, and iOS. The Windows ZIP includes `Mapbench.exe` and its supporting files. For iOS, use the Xcode project to install on a device or choose the separate Apple silicon Simulator build.
 
-## ECU File Library
+The local builds are Mapbench 1.4.8 for desktop and iOS, and Mapbench 1.4.9 for macOS paired with ECU File Library 1.4. See [Build](#build) to compile the current source.
 
-The Apple silicon macOS companion organizes stock families, revisions, map packs, and logs. It adds review status, source lineage, revision reports, and a log-to-map overlay when used with Mapbench. Build it with `./ecu-library/build.sh` and place both app bundles in the same folder for automatic handoff. [ECU File Library usage](ecu-library/Readme.txt)
+## ECU File Library for macOS
+
+ECU File Library stores its own copies of stock binaries and revisions. Each stock family shares a map pack. Attach logs and notes to individual files, search by vehicle, ECU, or software number, and spot identical binaries by SHA-256. A complete family can be backed up or moved in one `.ecufamily` archive.
+
+Build both apps and keep them in the same folder. Select a binary in the library and choose **Open in Mapbench** to load it with the inherited pack.
+
+### ECU File Library 1.4 and Mapbench 1.4.9
+
+- **Log-to-map overlay.** Click **Mapbench…** beside a CSV or TSV log in the library. Choose a map, matching X and Y channels, and an optional time or sample range. The table highlights visited cells and shows their sample counts.
+- **Compatibility checks.** Use **Check Compatibility…** in the library to check binary size and look for the recorded software number. In Mapbench, choose **File → Library Tools…** to review Binary Base and check for unreadable tables or axes.
+- **Revision lineage.** **File → Save as Library Revision…** records the source binary and adds a new Draft to the same stock family. Use **Library Tools** to compare against the recorded source or stock.
+- **Revision reports.** A saved library revision includes notes and before-and-after values for changed cells and axes. View or export the report from the revision’s details.
+- **Review status.** Mark revisions as **Draft**, **Tested**, or **Archived** and filter by status. Tested files open read-only in Mapbench. Choose **Edit Draft Copy** to work on one before saving a new revision.
+
+[ECU File Library usage](ecu-library/Readme.txt)
 
 ## New in 1.4.8
 
@@ -62,6 +76,7 @@ Install Go 1.26.4 or later. The desktop builds share the sources under `web/`.
 | Apple silicon Mac | `./scripts/build-desktop.sh macos` using the macOS SDK from Xcode |
 | Windows x64 | `./scripts/build-desktop.sh windows-x64` |
 | Windows ARM64 | `./scripts/build-desktop.sh windows-arm64` |
+| ECU File Library (Apple silicon, macOS 13+) | `./ecu-library/build.sh` using Xcode |
 | iPhone and iPad | Run `./ios/Converter/rebuild.sh` on an Apple silicon Mac, then open `ios/Mapbench.xcodeproj` and select a signing team |
 
 Desktop builds go into `dist/`. Windows requires the Microsoft Edge WebView2 Runtime and the complete build directory. To install on an iPhone or iPad, select the device in Xcode and enable Developer Mode when prompted.
