@@ -13,14 +13,16 @@ function projectBytesEqual(a,b) {
   return true;
 }
 async function projectDigest(bytes) {
-  if (!globalThis.crypto?.subtle) throw Error("This desktop runtime cannot verify project files.");
-  return new Uint8Array(await globalThis.crypto.subtle.digest("SHA-256",bytes));
+  const crypto=globalThis.crypto ?? (typeof module!=="undefined" ? require("node:crypto").webcrypto : null);
+  if (!crypto?.subtle) throw Error("This runtime cannot verify project files.");
+  return new Uint8Array(await crypto.subtle.digest("SHA-256",bytes));
 }
 const projectRevisionLimit=32;
 
 function visitRevisionDelta(delta,length,apply) {
   if (typeof delta!=="string" || delta.length>projectMetadataLimit) throw Error("Invalid revision data.");
-  const bytes=fromBase64(delta), view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+  const bytes=typeof module!=="undefined" ? Buffer.from(atob(delta),"latin1") : fromBase64(delta);
+  const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
   let cursor=0, previousEnd=0;
   while (cursor<bytes.length) {
     if (cursor+8>bytes.length) throw Error("Incomplete revision data.");
@@ -57,7 +59,7 @@ function packRevisionDelta(original,working) {
     bytes.set(working.subarray(start,end),cursor+8);
     cursor+=8+end-start;
   }
-  return toBase64(bytes);
+  return typeof module!=="undefined" ? Buffer.from(bytes).toString("base64") : toBase64(bytes);
 }
 function unpackRevisionDelta(original,delta) {
   const bytes=original.slice();
@@ -149,3 +151,5 @@ async function decodeProject(bytes) {
   const working=editedLength ? bytes.slice(editedStart,payloadLength) : original.slice();
   return {metadata,original,working};
 }
+
+if (typeof module !== "undefined") module.exports = {encodeProject,decodeProject,projectLimit,projectImageLimit,projectMetadataLimit,packRevisionDelta,unpackRevisionDelta};

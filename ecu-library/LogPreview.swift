@@ -91,3 +91,40 @@ struct LogPreview {
         var errorDescription: String? { "This log uses a format the text viewer cannot read. Export the original file to open it in a compatible app." }
     }
 }
+
+struct LogSeries {
+    let header: [String]
+    let rows: [[String]]
+
+    init(_ preview: LogPreview) {
+        header = (preview.rows.first ?? []).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        rows = Array(preview.rows.dropFirst())
+    }
+
+    static func number(_ string: String) -> Double? {
+        let value = string.trimmingCharacters(in: .whitespacesAndNewlines)
+        let parsed = Double(value) ?? Double(value.replacingOccurrences(of: ",", with: "."))
+        return parsed?.isFinite == true ? parsed : nil
+    }
+
+    func numericChannels() -> [String] {
+        header.enumerated().compactMap { index, name in
+            guard !name.isEmpty, header.filter({ $0.caseInsensitiveCompare(name) == .orderedSame }).count == 1,
+                  rows.contains(where: { $0.indices.contains(index) && Self.number($0[index]) != nil })
+            else { return nil }
+            return name
+        }
+    }
+
+    func points(x: String, y: String) -> [CGPoint] {
+        guard let xi = header.firstIndex(where: { $0.caseInsensitiveCompare(x) == .orderedSame }),
+              let yi = header.firstIndex(where: { $0.caseInsensitiveCompare(y) == .orderedSame })
+        else { return [] }
+        return rows.compactMap { row in
+            guard row.indices.contains(xi), row.indices.contains(yi),
+                  let x = Self.number(row[xi]), let y = Self.number(row[yi])
+            else { return nil }
+            return CGPoint(x: x, y: y)
+        }
+    }
+}

@@ -94,7 +94,15 @@ struct LibraryView: View {
         .alert("ECU File Library", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
             Button("OK") { error = nil }
         } message: { Text(error ?? "") }
-        .onOpenURL { request in receiveRevision(request) }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            do { try store.reload() } catch { self.error = error.localizedDescription }
+        }
+        .onOpenURL { request in
+            do {
+                try store.reload()
+                receiveRevision(request)
+            } catch { self.error = error.localizedDescription }
+        }
         .alert("Compatibility Check", isPresented: Binding(get: { compatibilityMessage != nil }, set: {
             if !$0 { compatibilityMessage = nil }
         })) {
@@ -557,18 +565,17 @@ struct LibraryView: View {
     }
 
     private func checkCompatibility(_ item: ECUFile) {
-        guard let stock = store.entry(item.parentID ?? item.id) else { return }
-        var checks = [item.byteCount == stock.byteCount ? "Binary size matches stock." : "Binary size differs from stock."]
-        if let pack = store.mapPack(for: stock) { checks.append("Attached pack: " + pack.filename) }
-        else { checks.append("No map pack attached.") }
-        if let software = stock.software?.trimmingCharacters(in: .whitespacesAndNewlines), !software.isEmpty {
-            let bytes = try? Data(contentsOf: store.storedURL(item), options: .mappedIfSafe)
-            checks.append(bytes?.range(of: Data(software.utf8)) == nil
-                ? "Recorded software number could not be verified in the binary."
-                : "Recorded software number appears in the binary as text.")
-        } else { checks.append("No software number recorded for this family.") }
-        checks.append("Open Library Tools in Mapbench to check the map address ranges and Binary Base.")
-        compatibilityMessage = checks.joined(separator: "\n")
+        do {
+            let result = try store.compatibility(for: item)
+            var checks = [result.sizeMatchesStock ? "Binary size matches stock." : "Binary size differs from stock."]
+            checks.append(result.mapPack.map { "Attached pack: " + $0 } ?? "No map pack attached.")
+            if let found = result.softwareTextFound {
+                checks.append(found ? "Recorded software number appears in the binary as text."
+                    : "Recorded software number could not be verified in the binary.")
+            } else { checks.append("No software number recorded for this family.") }
+            checks.append("Open Library Tools in Mapbench to check the map address ranges and Binary Base.")
+            compatibilityMessage = checks.joined(separator: "\n")
+        } catch { self.error = error.localizedDescription }
     }
 
     private func exportReport(_ file: ECUFile) {

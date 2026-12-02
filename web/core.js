@@ -250,4 +250,4 @@ function summarizeChanges(original,edited,maps,base,fixedBaseline,rangeLimit=150
   return {changedMaps,ranges,rangeCount,unmapped,total:mapped+unmapped};
 }
 
-if (typeof module !== "undefined") module.exports = {address,storage,readRaw,scaled,encode,axisPoints,mapAxes,mapCellOffset,compareBytes,compareMap};
+if (typeof module !== "undefined") module.exports = {address,storage,readRaw,scaled,encode,axisPoints,mapAxes,mapCellOffset,compareBytes,compareMap,binaryAxisSpan,fixedAxes,summarizeChanges};

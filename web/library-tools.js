@@ -10,7 +10,7 @@ function librarySpanOK(span,length) {
 }
 
 function libraryCompatibility(ids) {
-  const link=ecuLibraryLink;
+  const link=ecuLibraryLink || {};
   const notes=[];
   if (Number(link.stockSize)>0 && Number(link.stockSize)!==state.rom.length) {
     notes.push("Binary size differs from the stock file. Verify the software and read range.");

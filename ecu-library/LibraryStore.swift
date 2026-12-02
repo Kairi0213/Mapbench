@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import CryptoKit
 
@@ -37,10 +38,11 @@ struct ECULog: Codable, Identifiable, Equatable {
 }
 
 enum LibraryError: LocalizedError {
-    case invalidLog, invalidArchive, archiveTooLarge, invalidReturn, invalidFile(String), invalidParent, missingEntry, emptyName, unsupportedLibrary, invalidHierarchy, unsupportedPack
+    case indexChanged, invalidLog, invalidArchive, archiveTooLarge, invalidReturn, invalidFile(String), invalidParent, missingEntry, emptyName, unsupportedLibrary, invalidHierarchy, unsupportedPack
 
     var errorDescription: String? {
         switch self {
+        case .indexChanged: return "The library changed in another process. Refresh it and retry."
         case .invalidLog: return "Choose a delimited log with a header and numeric samples."
         case .invalidArchive: return "The family archive is incomplete or invalid."
         case .archiveTooLarge: return "The family exceeds the 128 MiB archive limit."
@@ -68,6 +70,7 @@ final class LibraryStore: ObservableObject {
     private var objects: URL { folder.appendingPathComponent("Files", isDirectory: true) }
     private var indexURL: URL { folder.appendingPathComponent("Library.json") }
     private let fm = FileManager.default
+    private var loadedIndex: Data?
     @Published private(set) var files: [ECUFile] = []
     @Published private(set) var mapPacks: [UUID: ECUMapPack] = [:]
     @Published private(set) var fileLogs: [UUID: [ECULog]] = [:]
@@ -76,8 +79,22 @@ final class LibraryStore: ObservableObject {
     init(folder: URL) throws {
         self.folder = folder
         try fm.createDirectory(at: objects, withIntermediateDirectories: true)
-        guard fm.fileExists(atPath: indexURL.path) else { return }
-        let index = try JSONDecoder().decode(Index.self, from: Data(contentsOf: indexURL))
+        try reload()
+    }
+
+    private func readIndex() throws -> Data? {
+        do { return try Data(contentsOf: indexURL) }
+        catch let error as NSError where error.domain == NSCocoaErrorDomain && error.code == NSFileReadNoSuchFileError { return nil }
+    }
+
+    func reload() throws {
+        let data = try readIndex()
+        guard data != loadedIndex else { return }
+        guard let data else {
+            files = []; fileLogs = [:]; mapPacks = [:]; loadedIndex = nil
+            return
+        }
+        let index = try JSONDecoder().decode(Index.self, from: data)
         guard index.version == 1 else { throw LibraryError.unsupportedLibrary }
         let allIDs = Set(index.files.map(\.id))
         let parents = Set(index.files.filter { $0.parentID == nil }.map(\.id))
@@ -89,6 +106,7 @@ final class LibraryStore: ObservableObject {
         files = index.files
         fileLogs = index.logs ?? [:]
         mapPacks = index.mapPacks ?? [:]
+        loadedIndex = data
     }
 
     static func standardFolder() throws -> URL {
@@ -102,10 +120,41 @@ final class LibraryStore: ObservableObject {
         let nextPacks = packs ?? mapPacks
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try encoder.encode(Index(version: 1, files: list, mapPacks: nextPacks, logs: nextLogs)).write(to: indexURL, options: .atomic)
+        let lockURL = folder.appendingPathComponent(".index.lock")
+        let descriptor = Darwin.open(lockURL.path, O_RDWR | O_CREAT | O_NOFOLLOW, 0o600)
+        guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        defer { Darwin.close(descriptor) }
+        while flock(descriptor, LOCK_EX) != 0 {
+            if errno != EINTR { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        }
+        guard try readIndex() == loadedIndex else {
+            try reload()
+            throw LibraryError.indexChanged
+        }
+        let encoded = try encoder.encode(Index(version: 1, files: list, mapPacks: nextPacks, logs: nextLogs))
+        try encoded.write(to: indexURL, options: .atomic)
+        loadedIndex = encoded
         files = list
         mapPacks = nextPacks
         fileLogs = nextLogs
+    }
+
+    struct Compatibility: Encodable {
+        let sizeMatchesStock: Bool
+        let mapPack: String?
+        let recordedSoftware: String?
+        let softwareTextFound: Bool?
+    }
+
+    func compatibility(for file: ECUFile) throws -> Compatibility {
+        guard let stock = entry(file.parentID ?? file.id) else { throw LibraryError.missingEntry }
+        let software = stock.software?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let recorded = software?.isEmpty == false ? software : nil
+        let found = try recorded.map { value in
+            try Data(contentsOf: storedURL(file), options: .mappedIfSafe).range(of: Data(value.utf8)) != nil
+        }
+        return Compatibility(sizeMatchesStock: file.byteCount == stock.byteCount, mapPack: mapPack(for: stock)?.filename,
+                             recordedSoftware: recorded, softwareTextFound: found)
     }
 
     func storedURL(_ file: ECUFile) -> URL {
@@ -119,9 +168,15 @@ final class LibraryStore: ObservableObject {
     }
 
     @discardableResult
-    func add(_ urls: [URL], parentID: UUID?) throws -> [ECUFile] {
+    func add(_ urls: [URL], parentID: UUID?, sourceID: UUID? = nil, name: String? = nil, notes: String = "", report: String? = nil) throws -> [ECUFile] {
+        let label = name?.trimmingCharacters(in: .whitespacesAndNewlines)
+        if label == "" { throw LibraryError.emptyName }
         if let parentID {
             guard let parent = entry(parentID), parent.parentID == nil else { throw LibraryError.invalidParent }
+        }
+        if let sourceID {
+            guard let parentID, let source = entry(sourceID), source.id == parentID || source.parentID == parentID
+            else { throw LibraryError.invalidParent }
         }
         var imported: [ECUFile] = []
         do {
@@ -133,7 +188,8 @@ final class LibraryStore: ObservableObject {
                 let file = ECUFile(id: UUID(), parentID: parentID, filename: url.lastPathComponent,
                     importedAt: Date(), byteCount: bytes.count,
                     sha256: SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined(),
-                    name: url.deletingPathExtension().lastPathComponent, notes: "")
+                    name: label ?? url.deletingPathExtension().lastPathComponent, notes: notes,
+                    sourceID: sourceID, review: parentID == nil ? nil : .draft, report: report)
                 try bytes.write(to: storedURL(file), options: .atomic)
                 imported.append(file)
             }
@@ -152,6 +208,12 @@ final class LibraryStore: ObservableObject {
     private func packURL(_ pack: ECUMapPack) -> URL {
         objects.appendingPathComponent(pack.id.uuidString)
             .appendingPathExtension(URL(fileURLWithPath: pack.filename).pathExtension.lowercased())
+    }
+
+    func exportMapPack(for id: UUID, to destination: URL) throws {
+        guard let file = entry(id) else { throw LibraryError.missingEntry }
+        guard let pack = mapPack(for: file) else { throw LibraryError.unsupportedPack }
+        try Data(contentsOf: packURL(pack), options: .mappedIfSafe).write(to: destination, options: .atomic)
     }
 
     func attachMapPack(_ input: URL, to parentID: UUID) throws {
@@ -193,10 +255,8 @@ final class LibraryStore: ObservableObject {
         }
         document["fileID"] = file.id.uuidString
         document["review"] = file.parentID == nil ? "Stock" : file.reviewStatus.rawValue
-        if let returnApp {
-            document["returnApp"] = returnApp.path
-            document["familyID"] = (file.parentID ?? file.id).uuidString
-        }
+        document["familyID"] = (file.parentID ?? file.id).uuidString
+        if let returnApp { document["returnApp"] = returnApp.path }
         if let pack = mapPack(for: file) {
             document["packPath"] = packURL(pack).path
             document["packName"] = pack.filename

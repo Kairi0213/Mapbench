@@ -10,7 +10,12 @@ mkdir -p "$output/Contents/MacOS"
 "$swift" "$@" -sdk "$sdk" -target arm64-apple-macos13.0 -O \
     LibraryStore.swift LogPreview.swift LogComparison.swift ECULibrary.swift \
     -o "$output/Contents/MacOS/ECUFileLibrary"
+cli="$(dirname "$output")/eculib"
+"$swift" "$@" -sdk "$sdk" -target arm64-apple-macos13.0 -O \
+    LibraryStore.swift LogPreview.swift LibraryCLI.swift -o "$cli"
+codesign --force --sign - "$cli"
+codesign --verify --strict "$cli"
 cp Info.plist "$output/Contents/"
 codesign --force --sign - "$output"
 codesign --verify --strict "$output"
-printf '%s\n' "$output"
+printf '%s\n' "$output" "$cli"

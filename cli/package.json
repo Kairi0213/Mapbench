@@ -1,0 +1,14 @@
+{
+  "name": "mapbench-headless",
+  "version": "1.0.0",
+  "private": true,
+  "engines": {
+    "node": "^20.19.0 || ^22.12.0 || >=24.0.0"
+  },
+  "dependencies": {
+    "jsdom": "31.0.1"
+  },
+  "scripts": {
+    "test": "node --test test/workflows.test.cjs"
+  }
+}

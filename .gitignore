@@ -10,3 +10,4 @@ xcuserdata/
 *.exe
 node_modules/
 /ios/Vendor/libMapConverter-*.h
+/cli/bin/
