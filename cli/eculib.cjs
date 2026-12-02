@@ -159,14 +159,18 @@ async function main(args) {
       backend:"portable",platform:process.platform,defaultLibrary:root}));
     return;
   }
-  const store=new Store(root);
-  let result;
-  if (mutations.has(command)) result=await store.mutate(()=>execute(store,command,args));
-  else {await store.load(); result=await execute(store,command,args);}
-  console.log(JSON.stringify(result));
+  console.log(JSON.stringify(await runPortable(command,args,root)));
 }
 
-main(process.argv.slice(2)).catch(error=>{
+async function runPortable(command,args,root=defaultLibrary()) {
+  const store=new Store(root);
+  if (mutations.has(command)) return store.mutate(()=>execute(store,command,args));
+  await store.load();
+  return execute(store,command,args);
+}
+
+module.exports={runPortable};
+if (require.main===module) main(process.argv.slice(2)).catch(error=>{
   console.error(JSON.stringify({error:error.message,code:error.code || "ECULIB_ERROR"}));
   process.exitCode=1;
 });

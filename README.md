@@ -8,7 +8,15 @@ Mapbench is an AI-developed repository created solely to make a quick open-sourc
 
 ## Download
 
-The [latest GitHub release](https://github.com/Kairi0213/Mapbench/releases/latest) includes Mapbench 1.5.0 for Apple silicon macOS, Windows x64, Windows ARM64, and iOS, plus ECU File Library 1.5 for Apple silicon macOS. The Windows ZIPs include `Mapbench.exe` and its supporting files. For iOS, use the Xcode project to install on a device or choose the separate Apple silicon Simulator build.
+The [v1.6.0 GitHub release](https://github.com/Kairi0213/Mapbench/releases/tag/v1.6.0) includes Mapbench and ECU File Library for Windows and Linux on x64 and ARM64. Each ZIP includes both apps and their desktop runtime. See the [installation and build instructions](desktop/README.md).
+
+The [v1.5.0 release](https://github.com/Kairi0213/Mapbench/releases/tag/v1.5.0) has the Apple silicon macOS apps, iOS Xcode project and Simulator build, native Windows Mapbench, and portable CLI bundle.
+
+## New in 1.6.0
+
+- **ECU File Library for Windows and Linux** follows the macOS layout with expandable stock families, inherited map packs, file details, logs, and reports.
+- **Mapbench for Linux** supports the same desktop workspace, projects, map edits, and Binary Base as the existing editor.
+- **Library handoff** opens a binary and its inherited pack together. An optional log can be loaded as an overlay. Save edits back as a linked Draft.
 
 ## New in 1.5.0
 

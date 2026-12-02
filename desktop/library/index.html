@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src file:; style-src file:">
+  <title>ECU File Library</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="command-bar">
+    <h1><span class="chip" aria-hidden="true">▦</span> ECU File Library</h1>
+    <div class="actions">
+      <details class="archive">
+        <summary>Family Archive</summary>
+        <div>
+          <button id="import-family">Import Family…</button>
+          <button id="export-family" disabled>Export Selected Family…</button>
+        </div>
+      </details>
+      <button id="add-revision" disabled>Add Revision…</button>
+      <button id="add-stock" class="primary">＋ Add Stock…</button>
+    </div>
+  </header>
+  <main>
+    <aside aria-label="Stock families">
+      <h2>Stock families</h2>
+      <input id="search" type="search" aria-label="Search files or notes" placeholder="Search files or notes">
+      <select id="review-filter" aria-label="Review status">
+        <option value="">All revisions</option><option>Draft</option><option>Tested</option><option>Archived</option>
+      </select>
+      <div id="families"></div>
+    </aside>
+    <section id="detail" aria-label="Selected file"></section>
+  </main>
+  <footer><span id="counts"></span><span id="status" role="status"></span></footer>
+  <dialog id="sheet" aria-labelledby="sheet-title">
+    <div class="sheet-header">
+      <h2 id="sheet-title"></h2>
+      <button id="close-sheet">Done</button>
+    </div>
+    <div id="sheet-content"></div>
+    <p id="sheet-error" role="status"></p>
+  </dialog>
+</body>
+</html>

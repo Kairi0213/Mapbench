@@ -2247,3 +2247,5 @@ mapsResize.onkeydown=event=>{
 window.addEventListener("resize",resizeMapsSidebar);
 resizeMapsSidebar();
 refresh();
+
+window.desktopEvents?.onMessage(receive);

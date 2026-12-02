@@ -7,7 +7,7 @@ const {webcrypto}=require("node:crypto");
 const {promisify}=require("node:util");
 const {execFile}=require("node:child_process");
 const {installCanvas}=require("./svg-canvas.cjs");
-const {converter}=require("./converter.cjs");
+const {converter,packJSON,decodeXML}=require("./converter.cjs");
 const {readFile}=require("./io.cjs");
 const project=require("../web/project.js");
 
@@ -17,16 +17,6 @@ const menuActions=new Set(["chooseProject","createProject","chooseComparison","c
 const saveActions=new Set(["export","saveMaps","savePatch","saveProject","saveLibraryReport"]);
 const webRoot=path.resolve(__dirname,"../web");
 const convert=promisify(execFile);
-
-async function packJSON(file,xdfkit) {
-  if (/\.json$/i.test(file)) {
-    const stat=await fs.stat(file);
-    if (!stat.isFile() || stat.size>project.projectMetadataLimit) throw Error("Invalid or oversized definitions file.");
-    return JSON.parse(await readFile(file,project.projectMetadataLimit));
-  }
-  const {stdout}=await convert(converter(xdfkit),["-f","json",path.resolve(file)],{maxBuffer:project.projectMetadataLimit});
-  return JSON.parse(stdout);
-}
 
 async function nativeLibraries(run,step) {
   const read=async file=>{
@@ -51,12 +41,6 @@ async function nativeLibraries(run,step) {
   await run.api.receive("libraryWorkspace",manifest.binaryName,{binary:(await read(manifest.binaryPath)).toString("base64"),pack,link,log});
   if (run.api.state().rom===previous) throw Error(run.alerts.at(-1) || "The library file was not opened. Confirm the workspace replacement first.");
 }
-function decodeXML(bytes) {
-  const encoding=bytes[0]===0xff && bytes[1]===0xfe ? "utf-16le" :
-    bytes[0]===0xfe && bytes[1]===0xff ? "utf-16be" : "utf-8";
-  return new TextDecoder(encoding,{fatal:true}).decode(bytes);
-}
-
 async function boot() {
   let JSDOM, VirtualConsole;
   try { ({JSDOM,VirtualConsole}=require("jsdom")); }
