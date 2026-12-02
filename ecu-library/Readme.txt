@@ -1,4 +1,4 @@
-ECU File Library 1.4 and Mapbench 1.4.9
+ECU File Library 1.5 and Mapbench 1.4.9
 Apple silicon · macOS 13 or later for ECU File Library
 
 Extract both apps into the same folder and open ECUFileLibrary.app.
@@ -32,3 +32,7 @@ the shared map pack, metadata, notes, reports, and per-file logs
 
 Library data lives in:
 ~/Library/Application Support/ECU File Library
+
+The bundled eculib command runs without opening the app. Use
+eculib --help for the available commands. For shared-library writes,
+pair the CLI with ECU File Library 1.5 or later.

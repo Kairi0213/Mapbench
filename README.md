@@ -65,6 +65,10 @@ Build both apps and keep them in the same folder. Select a binary in the library
 - Create software-matched `.mbpatch` files from selected changed maps. Applying a patch checks the target and expected bytes before writing the changes.
 - Export the edited raw binary at its original size. Checksum correction and ECU flashing are outside the app's scope.
 
+## Command-line tools
+
+Use `node cli/mapbench.cjs --help` to create, inspect, edit, and export projects. Use `node cli/eculib.cjs capabilities` for the portable ECU File Library CLI. It manages stock families, map packs, logs, and reports on macOS, Windows, and Linux. Both commands return JSON for automation. [CLI quick reference](cli/README.md) · [Agent guide](docs/agent-guide.md)
+
 ## Build
 
 Install Go 1.26.4 or later. The desktop builds share the sources under `web/`.
