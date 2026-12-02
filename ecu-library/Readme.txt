@@ -1,4 +1,4 @@
-ECU File Library 1.5 and Mapbench 1.4.9
+ECU File Library 1.5 and Mapbench 1.5.0
 Apple silicon · macOS 13 or later for ECU File Library
 
 Extract both apps into the same folder and open ECUFileLibrary.app.

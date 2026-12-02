@@ -8,7 +8,13 @@ Mapbench is an AI-developed repository created solely to make a quick open-sourc
 
 ## Download
 
-The [latest GitHub release](https://github.com/Kairi0213/Mapbench/releases/tag/v1.4.9) includes Mapbench 1.4.9 and ECU File Library 1.4 for Apple silicon macOS, plus Mapbench 1.4.8 for Windows x64, Windows ARM64, and iOS. The Windows ZIP includes `Mapbench.exe` and its supporting files. For iOS, use the Xcode project to install on a device or choose the separate Apple silicon Simulator build.
+The [latest GitHub release](https://github.com/Kairi0213/Mapbench/releases/latest) includes Mapbench 1.5.0 for Apple silicon macOS, Windows x64, Windows ARM64, and iOS, plus ECU File Library 1.5 for Apple silicon macOS. The Windows ZIPs include `Mapbench.exe` and its supporting files. For iOS, use the Xcode project to install on a device or choose the separate Apple silicon Simulator build.
+
+## New in 1.5.0
+
+- **Recognize Tables** finds single-row and single-column curves with supported Bosch dimension pairs or tagged axis headers. Confirm candidates before adding them to a map pack.
+- The portable **Mapbench and ECU File Library CLI** package bundles dependencies and converters for macOS, Windows, and Linux. It supports headless map work, revisions, library handoffs, and log operations. See the [agent guide](docs/agent-guide.md).
+- **ECU File Library 1.5** includes a native macOS CLI that shares the desktop app's library and write lock.
 
 ## ECU File Library for macOS
 
