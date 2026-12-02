@@ -59,6 +59,7 @@ Build both apps and keep them in the same folder. Select a binary in the library
 
 ### Analysis and export
 
+- Scan for unknown tables and promote confirmed candidates into the map pack. Curve detection recognizes common Bosch 16-bit dimension pairs and tagged axes, including single-row and single-column maps.
 - Compare two binaries at the same Binary Base and inspect differing maps and axes. Desktop builds tile the primary and read-only comparison maps side by side.
 - Scan for candidate tables outside defined map ranges, inspect them, and add verified candidates to the map pack.
 - Review changed cells, axes, and unmapped byte ranges in **Change Summary** before exporting a binary. Jump directly to a changed map or hex offset.

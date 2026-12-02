@@ -178,3 +178,41 @@ test("Bundled converter imports and exports KP, including recognized maps",{
   mb("convert-pack",kp,location("pack.json"));
   assert.equal(JSON.parse(fs.readFileSync(location("pack.json"))).objects[0].description,"Recognized example");
 });
+
+test("Recognize Tables finds Bosch dimension pairs and tagged single-axis curves",t=>{
+  const {location,write,mb,workflow}=harness(t);
+  const bytes=Buffer.alloc(264,0xFF);
+  const words=(offset,list,big=false)=>list.forEach((value,i)=>{
+    bytes[big ? "writeUInt16BE" : "writeUInt16LE"](value,offset+2*i);
+  });
+  const points=Array.from({length:14},(_,i)=>500+i*250);
+  const values=points.map((_,i)=>800+i*15);
+  words(0,[1,14,0,...points,...values],true);
+  words(96,[14,1,...points,0,...values]);
+  words(192,[0xC016,4,700,1200,1800,2500,1000,1000,1000,1000]);
+  words(224,[1,4,0,500,700,600,900,20,25,30,35]); // Unordered axis
+  words(256,[14,1,700,800]); // Truncated block
+  const binary=write("curves.bin",bytes), project=location("curves.mbproject");
+  const steps=[
+    {action:"open",kind:"binary",file:binary},
+    {action:"base",value:"0x70000"},
+    {action:"menu",command:"recognizeTables"},
+    {action:"inspect"}
+  ];
+  const found=action(workflow(steps),"inspect").maps;
+  assert.deepEqual(found.map(map=>map.address),["0x70022","0x70082","0x700CC"]);
+  assert.ok(found.every(map=>map.candidate));
+  const rescanned=workflow([...steps,...found.map(({index})=>({action:"promoteCandidate",map:index})),
+    {action:"menu",command:"recognizeTables"},{action:"saveWorkspace",file:project}]);
+  assert.equal(rescanned.workspace.maps.filter(map=>map.candidate).length,0);
+  assert.deepEqual(mb("maps",project).map(({rows,columns})=>[rows,columns]),[[14,1],[1,14],[1,4]]);
+  const column=mb("map",project,"0");
+  assert.deepEqual(column.axes.y,points);
+  assert.deepEqual(column.values,values.map(value=>[value]));
+  const row=mb("map",project,"1");
+  assert.deepEqual(row.axes.x,points);
+  assert.deepEqual(row.values,[values]);
+  const tagged=mb("map",project,"2");
+  assert.deepEqual(tagged.axes.x,[700,1200,1800,2500]);
+  assert.deepEqual(tagged.values,[[1000,1000,1000,1000]]);
+});

@@ -76,11 +76,28 @@ function tableSmoothness(read,start,rows,cols,width) {
   return 1-total/(steps*span);
 }
 
+// A curve may be nearly flat, or change quickly at one end. Compare total
+// variation with its range instead of using the grid's neighbor average.
+function curveQuality(read,start,count) {
+  let previous=read(start), min=previous, max=previous, travel=0;
+  for (let i=1;i<count;i++) {
+    const value=read(start+i*2);
+    min=Math.min(min,value);
+    max=Math.max(max,value);
+    travel+=Math.abs(value-previous);
+    previous=value;
+  }
+  if (min===max) return min===0 || min===0xFFFF ? -1 : 0.6;
+  return travel<=3*(max-min) ? (max-min)/travel : -1;
+}
+
 async function recognizeTables(bytes,maps,base,shouldContinue=()=>true) {
   const known=knownTableRanges(maps,base,bytes.length);
   const possible=[];
   const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
   const dimension=count=>count>=4 && count<=32;
+  const curveLength=count=>count>=2 && count<=64;
+  const axisId=word=>word>=0xC000 && word<0xF000;
   const decoding=[
     {bits:8,width:1},
     {bits:16,width:2,endian:"little"},
@@ -101,10 +118,21 @@ async function recognizeTables(bytes,maps,base,shouldContinue=()=>true) {
       const smooth=tableSmoothness(read,start,rows,cols,width);
       if (smooth<0.78) return;
       const alignment=start%width===0 ? 0.05 : 0;
-      possible.push({start,end,rows,cols,x,y,data,score:smooth+(tagged ? 0.12 : 0)+alignment+(rows+cols)/500});
+      possible.push({start,end,occupiedStart:start,rows,cols,x,y,data,score:smooth+(tagged ? 0.12 : 0)+alignment+(rows+cols)/500});
+    }
+    function considerCurve(header,rows,cols,x,y,start,tagged=false) {
+      const count=Math.max(rows,cols);
+      const end=start+count*width;
+      if (end>bytes.length || intersectsKnown(known,header,end)) return;
+      const axis=rows===1 ? x : y;
+      if (!orderedAxis(read,axis,count,width)) return;
+      const quality=curveQuality(read,start,count);
+      if (quality<0 || (count<4 && quality<1)) return;
+      possible.push({start,end,occupiedStart:header,rows,cols,x,y,data,
+        score:0.76+quality*0.16+Math.min(count,24)/100+(tagged ? 0.02 : 0.05)});
     }
     let rangeIndex=0;
-    for (let offset=0;offset+25*width<=bytes.length;offset++) {
+    for (let offset=0;offset+2*width<=bytes.length;offset++) {
       if (offset%16384===0) {
         await new Promise(resolve=>setTimeout(resolve,0));
         if (!shouldContinue()) return null;
@@ -116,8 +144,28 @@ async function recognizeTables(bytes,maps,base,shouldContinue=()=>true) {
       while (rangeIndex<known.length && known[rangeIndex][1]<=offset) rangeIndex++;
       if (rangeIndex<known.length && known[rangeIndex][0]<=offset) continue;
 
-      const rows=read(offset);
-      if (!dimension(rows)) continue;
+      const first=read(offset);
+      // Bosch dimension pairs store X length, Y length, X points, Y
+      // points, then values. Even a singleton axis occupies one word.
+      if (width===2 && offset%2===0) {
+        const second=read(offset+width);
+        const firstAxis=offset+2*width;
+        if ((first===1 && curveLength(second)) || (second===1 && curveLength(first))) {
+          const secondAxis=firstAxis+first*width;
+          considerCurve(offset,second,first,firstAxis,secondAxis,secondAxis+second*width);
+        }
+        // Some earlier files use an axis ID and count before each axis.
+        // A following axis header means this is the lead-in to a grid.
+        if (axisId(first) && curveLength(second)) {
+          const start=firstAxis+second*width;
+          const nextCount=start+2*width<=bytes.length && axisId(read(start)) ? read(start+width) : 0;
+          const followingAxis=curveLength(nextCount) && start+(2+nextCount)*width<=bytes.length &&
+            orderedAxis(read,start+2*width,nextCount,width);
+          if (!followingAxis) considerCurve(offset,1,second,firstAxis,null,start,true);
+        }
+      }
+      const rows=first;
+      if (!dimension(rows) || offset+25*width>bytes.length) continue;
       const y=offset+width, afterY=y+rows*width;
       if (afterY+width<=bytes.length) {
         const cols=read(afterY);
@@ -139,15 +187,16 @@ async function recognizeTables(bytes,maps,base,shouldContinue=()=>true) {
   const best=[];
   possible.sort((a,b)=>b.score-a.score || a.start-b.start);
   for (const candidate of possible) {
-    if (best.some(map=>candidate.start<map.end && candidate.end>map.start)) continue;
+    if (best.some(map=>candidate.occupiedStart<map.end && candidate.end>map.occupiedStart)) continue;
     best.push(candidate);
     if (best.length===120) break;
   }
   const asAddress=offset=>"0x"+(base+offset).toString(16).toUpperCase();
-  const axis=(offset,data)=>({source:"image",address:asAddress(offset),data,
+  const axis=(offset,data)=>offset===null ? undefined : ({source:"image",address:asAddress(offset),data,
     value:{precision:0,conversion:{factor:1,offset:0}}});
   return best.sort((a,b)=>a.start-b.start).map(({start,rows,cols,data,x,y})=>({
-    candidate:true,description:"Unknown table at "+asAddress(start),address:asAddress(start),shape:"2d",
+    candidate:true,description:"Unknown table at "+asAddress(start),address:asAddress(start),
+    shape:rows===1 || cols===1 ? "1d" : "2d",
     cols,rows,data,x:axis(x,data),y:axis(y,data),axisOrder:"display",
     value:{precision:0,conversion:{factor:1,offset:0}}
   }));
