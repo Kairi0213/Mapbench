@@ -18,24 +18,14 @@ The [v1.7.0 release](https://github.com/Kairi0213/Mapbench/releases/tag/v1.7.0) 
 
 Windows and Linux have single-file x64 and ARM64 downloads. On Apple silicon macOS each ZIP contains one `.app`. [Installation and build instructions](desktop/README.md)
 
+The [v1.5.0 release](https://github.com/Kairi0213/Mapbench/releases/tag/v1.5.0) still provides the iOS Xcode project, iOS Simulator build, and portable CLI bundle.
+
 ## New in 1.7.0
 
 - MBSuite includes both apps behind one launcher with custom icons, Track, Dyno, and Workshop themes, and a startup animation that respects reduced-motion settings.
 - MBSuite Settings lets you choose where ECU File Library stores its data. Existing files stay in their original folder when you switch.
 - ECU File Library on macOS quits when its last window closes.
-- Separate desktop downloads are available for both apps on Windows, Linux, and Apple silicon macOS. The [v1.5.0 release](https://github.com/Kairi0213/Mapbench/releases/tag/v1.5.0) still provides the iOS Xcode project, iOS Simulator build, and portable CLI bundle.
-
-## New in 1.6.0
-
-- ECU File Library for Windows and Linux follows the macOS layout with expandable stock families, inherited map packs, file details, logs, and reports.
-- Mapbench for Linux supports the desktop calibration workspace, projects, map edits, and Binary Base.
-- Library handoff opens a binary and its inherited pack together. An optional log can be loaded as an overlay. Save edits back as a linked Draft.
-
-## New in 1.5.0
-
-- **Recognize Tables** finds single-row and single-column curves with supported Bosch dimension pairs or tagged axis headers. Confirm candidates before adding them to a map pack.
-- The portable **Mapbench and ECU File Library CLI** package bundles dependencies and converters for macOS, Windows, and Linux. It supports headless map work, revisions, library handoffs, and log operations. See the [agent guide](docs/agent-guide.md).
-- **ECU File Library 1.5** includes a native macOS CLI that shares the desktop app's library and write lock.
+- Separate desktop downloads are available for both apps on Windows, Linux, and Apple silicon macOS.
 
 ## ECU File Library for macOS
 
@@ -43,28 +33,7 @@ ECU File Library stores its own copies of stock binaries and revisions. Each sto
 
 Build both apps and keep them in the same folder. Select a binary in the library and choose **Open in Mapbench** to load it with the inherited pack.
 
-### ECU File Library 1.4 and Mapbench 1.4.9
-
-- **Log-to-map overlay.** Click **Mapbench…** beside a CSV or TSV log in the library. Choose a map, matching X and Y channels, and an optional time or sample range. The table highlights visited cells and shows their sample counts.
-- **Compatibility checks.** Use **Check Compatibility…** in the library to check binary size and look for the recorded software number. In Mapbench, choose **File → Library Tools…** to review Binary Base and check for unreadable tables or axes.
-- **Revision lineage.** **File → Save as Library Revision…** records the source binary and adds a new Draft to the same stock family. Use **Library Tools** to compare against the recorded source or stock.
-- **Revision reports.** A saved library revision includes notes and before-and-after values for changed cells and axes. View or export the report from the revision’s details.
-- **Review status.** Mark revisions as **Draft**, **Tested**, or **Archived** and filter by status. Tested files open read-only in Mapbench. Choose **Edit Draft Copy** to work on one before saving a new revision.
-
 [ECU File Library usage](ecu-library/Readme.txt)
-
-## New in 1.4.8
-
-- Three new appearance styles alongside Vista Light and Vista Dark. Choose Terminal, Midnight, or Drafting Paper.
-- Desktop Maps sidebar resizing by mouse or keyboard. Double-click the divider to reset the width.
-- iPhone and iPad row-axis columns fit their widest value.
-- On macOS, ECU File Library can open a binary and its inherited map pack in Mapbench. Choose **File → Save as Library Revision…** to send the edited binary back to its stock family.
-
-## New in 1.4.7
-
-- **Project Revisions** saves named checkpoints inside a `.mbproject`. Compare two checkpoints or a checkpoint with the current binary. Restore the entire workspace or just a compatible map’s cells, X axis, or Y axis. Choose **Save Project** to keep revisions in the file.
-- **Resample Axis** is off by default. Toggle it per map window, then edit an X or Y breakpoint to preview interpolated cell values before applying them. Values beyond the old axis range use the nearest endpoint. Shared axes are excluded from resampling.
-- **Restore Stock** reverts the selected table cells to their exact bytes in the original binary. Both stock restore and axis resampling support Undo.
 
 ## Features
 
