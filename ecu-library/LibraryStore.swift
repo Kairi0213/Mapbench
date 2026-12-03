@@ -40,6 +40,8 @@ struct ECULog: Codable, Identifiable, Equatable {
 enum LibraryError: LocalizedError {
     case indexChanged, invalidLog, invalidArchive, archiveTooLarge, invalidReturn, invalidFile(String), invalidParent, missingEntry, emptyName, unsupportedLibrary, invalidHierarchy, unsupportedPack
 
+    case differentFolder
+
     var errorDescription: String? {
         switch self {
         case .indexChanged: return "The library changed in another process. Refresh it and retry."
@@ -47,6 +49,7 @@ enum LibraryError: LocalizedError {
         case .invalidArchive: return "The family archive is incomplete or invalid."
         case .archiveTooLarge: return "The family exceeds the 128 MiB archive limit."
         case .invalidReturn: return "The Mapbench revision request is invalid or has expired."
+        case .differentFolder: return "This revision came from a different library folder. Switch to that folder in MBSuite and reopen ECU File Library before saving."
         case .invalidFile(let name): return "\(name) is empty or is not a regular file."
         case .invalidParent: return "Choose a stock file as the parent."
         case .missingEntry: return "This file is no longer in the library."
@@ -78,6 +81,8 @@ final class LibraryStore: ObservableObject {
 
     init(folder: URL) throws {
         self.folder = folder
+        guard !fm.fileExists(atPath: folder.appendingPathComponent(".portable-library-v1").path)
+        else { throw LibraryError.unsupportedLibrary }
         try fm.createDirectory(at: objects, withIntermediateDirectories: true)
         try reload()
     }
@@ -110,9 +115,17 @@ final class LibraryStore: ObservableObject {
     }
 
     static func standardFolder() throws -> URL {
-        try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
-                                    appropriateFor: nil, create: true)
-            .appendingPathComponent("ECU File Library", isDirectory: true)
+        let support = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
+                                                  appropriateFor: nil, create: true)
+        let preference = support.appendingPathComponent("ECU File Library Location.json")
+        let data: Data
+        do { data = try Data(contentsOf: preference) }
+        catch let error as NSError where error.domain == NSCocoaErrorDomain && error.code == NSFileReadNoSuchFileError {
+            return support.appendingPathComponent("ECU File Library", isDirectory: true)
+        }
+        let location = try JSONDecoder().decode([String:String].self, from: data)
+        guard let path = location["folder"], path.hasPrefix("/") else { throw LibraryError.invalidHierarchy }
+        return URL(fileURLWithPath: path, isDirectory: true)
     }
 
     private func persist(_ list: [ECUFile], packs: [UUID: ECUMapPack]? = nil, logs: [UUID: [ECULog]]? = nil) throws {
@@ -253,6 +266,7 @@ final class LibraryStore: ObservableObject {
                 document["sourceName"] = source.name
             }
         }
+        document["libraryRoot"] = self.folder.resolvingSymlinksInPath().path
         document["fileID"] = file.id.uuidString
         document["review"] = file.parentID == nil ? "Stock" : file.reviewStatus.rawValue
         document["familyID"] = (file.parentID ?? file.id).uuidString
@@ -469,6 +483,9 @@ extension LibraryStore {
               let name = details["name"], !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               name.count <= 120, let notes = details["notes"], notes.count <= 4000
         else { throw LibraryError.invalidReturn }
+        if let sourceRoot = details["libraryRoot"], sourceRoot != folder.resolvingSymlinksInPath().path {
+            throw LibraryError.differentFolder
+        }
         let source = request.deletingPathExtension().appendingPathExtension("bin")
         let attributes = try source.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey, .isSymbolicLinkKey])
         guard attributes.isRegularFile == true, attributes.isSymbolicLink != true,

@@ -8,8 +8,16 @@ private let sidebar = Color(red: 0.13, green: 0.13, blue: 0.14)
 private let card = Color(red: 0.16, green: 0.16, blue: 0.17)
 private let muted = Color(white: 0.68)
 
+final class ECULibraryApplicationDelegate: NSObject, NSApplicationDelegate {
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        true
+    }
+}
+
 @main
 struct ECULibraryApp: App {
+    @NSApplicationDelegateAdaptor(ECULibraryApplicationDelegate.self) private var appDelegate
+
     private let store: Result<LibraryStore, Error> = Result {
         try LibraryStore(folder: LibraryStore.standardFolder())
     }

@@ -1,6 +1,7 @@
 "use strict";
 
 const fs=require("node:fs/promises");
+const {readFileSync,constants}=require("node:fs");
 const os=require("node:os");
 const path=require("node:path");
 const {createHash,randomUUID}=require("node:crypto");
@@ -19,11 +20,44 @@ const hash=bytes=>createHash("sha256").update(bytes).digest("hex");
 const cleanName=value=>typeof value==="string" && value.trim() && !/[\\/\x00-\x1f]/.test(value) && value!=="." && value!=="..";
 const ext=name=>path.extname(name).toLowerCase();
 
-function defaultLibrary() {
+function standardLibrary() {
   const home=process.platform==="win32" ? process.env.LOCALAPPDATA || path.join(os.homedir(),"AppData","Local") :
     process.env.XDG_DATA_HOME || path.join(os.homedir(),".local","share");
-  return path.join(home,"ecu-file-library-portable");
+  return path.resolve(home,"ecu-file-library-portable");
 }
+function locationFile() {return standardLibrary()+".location.json";}
+
+function defaultLibrary() {
+  let data;
+  try {data=readFileSync(locationFile(),"utf8");}
+  catch (error) {
+    if (error.code==="ENOENT") return standardLibrary();
+    throw error;
+  }
+  const {folder}=JSON.parse(data);
+  if (typeof folder!=="string" || !path.isAbsolute(folder)) throw Error("Invalid ECU File Library folder preference.");
+  return folder;
+}
+
+async function setLibraryLocation(folder) {
+  if (folder===null) {
+    await fs.rm(locationFile(),{force:true});
+    return standardLibrary();
+  }
+  const selected=await fs.realpath(folder);
+  const items=await fs.readdir(selected);
+  await fs.access(selected,constants.W_OK);
+  const store=new Store(selected);
+  if (items.includes("Library.json")) await store.load();
+  else if (items.some(item=>!["Files",".portable-library-v1"].includes(item)) ||
+      (items.includes("Files") && (await fs.readdir(path.join(selected,"Files"))).length)) {
+    throw Error("Choose an existing ECU File Library folder or an empty folder.");
+  }
+  await fs.mkdir(path.dirname(locationFile()),{recursive:true,mode:0o700});
+  await writeIndex(locationFile(),JSON.stringify({folder:selected}));
+  return selected;
+}
+
 function encodeEntries(map) {return [...map.entries()].flat();}
 function readEntries(array) {
   if (!Array.isArray(array) || array.length%2) throw Error("Invalid library index.");
@@ -268,4 +302,4 @@ class Store {
   }
 }
 
-module.exports={Store,defaultLibrary,display,review,family,types,ext,id,stamp,cleanName,maxFamily,reviews};
+module.exports={Store,defaultLibrary,standardLibrary,setLibraryLocation,display,review,family,types,ext,id,stamp,cleanName,maxFamily,reviews};

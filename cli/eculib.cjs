@@ -144,7 +144,7 @@ async function main(args) {
       child.on("exit",(code,signal)=>{process.exitCode=code ?? (signal ? 1 : 0);resolve();});
     });
   }
-  let root=defaultLibrary();
+  let root;
   if (args[0]==="--library") {
     if (args.length<2 || !args[1]) throw Error("Specify the library directory.");
     root=args[1];
@@ -153,6 +153,7 @@ async function main(args) {
   const command=args.shift();
   if (!command || command==="--help" || command==="help") {console.log(usage());return;}
   if (!Object.hasOwn(commands,command)) throw Error("Unknown command. Run eculib --help.");
+  root ??= defaultLibrary();
   if (command==="capabilities") {
     if (args.length) throw Error("Run eculib capabilities without arguments.");
     console.log(JSON.stringify({commands:Object.keys(commands).filter(name=>name!=="launch"),reviewStatuses:reviews,

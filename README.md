@@ -6,21 +6,30 @@ Mapbench is a calibration map editor for macOS, Windows, iPhone, and iPad. It im
 
 Mapbench is an AI-developed repository created solely to make a quick open-source solution for working with calibration maps. You’re free to use, modify, and redistribute Mapbench’s original code under the [MIT License](LICENSE). Bundled third-party components retain their own licenses.
 
-## MBSuite
-
-This branch adds a launcher for Mapbench and ECU File Library. The suite packages also include entry points for opening either app directly. [Installation and build instructions](desktop/README.md)
-
 ## Download
 
-The [v1.6.0 GitHub release](https://github.com/Kairi0213/Mapbench/releases/tag/v1.6.0) includes Mapbench and ECU File Library for Windows and Linux on x64 and ARM64. Each ZIP includes both apps and their desktop runtime. See the [installation and build instructions](desktop/README.md).
+The [v1.7.0 release](https://github.com/Kairi0213/Mapbench/releases/tag/v1.7.0) offers three downloads for each supported desktop platform.
 
-The [v1.5.0 release](https://github.com/Kairi0213/Mapbench/releases/tag/v1.5.0) has the Apple silicon macOS apps, iOS Xcode project and Simulator build, native Windows Mapbench, and portable CLI bundle.
+| Download | Opens |
+| --- | --- |
+| **MBSuite** | One launcher with Mapbench and ECU File Library included. |
+| **Mapbench** | The calibration editor directly. |
+| **ECU File Library** | The stock and revision library directly. Its Mapbench handoff is available from the Library. |
+
+Windows and Linux have single-file x64 and ARM64 downloads. On Apple silicon macOS each ZIP contains one `.app`. [Installation and build instructions](desktop/README.md)
+
+## New in 1.7.0
+
+- MBSuite includes both apps behind one launcher with custom icons, Track, Dyno, and Workshop themes, and a startup animation that respects reduced-motion settings.
+- MBSuite Settings lets you choose where ECU File Library stores its data. Existing files stay in their original folder when you switch.
+- ECU File Library on macOS quits when its last window closes.
+- Separate desktop downloads are available for both apps on Windows, Linux, and Apple silicon macOS. The [v1.5.0 release](https://github.com/Kairi0213/Mapbench/releases/tag/v1.5.0) still provides the iOS Xcode project, iOS Simulator build, and portable CLI bundle.
 
 ## New in 1.6.0
 
-- **ECU File Library for Windows and Linux** follows the macOS layout with expandable stock families, inherited map packs, file details, logs, and reports.
-- **Mapbench for Linux** supports the same desktop workspace, projects, map edits, and Binary Base as the existing editor.
-- **Library handoff** opens a binary and its inherited pack together. An optional log can be loaded as an overlay. Save edits back as a linked Draft.
+- ECU File Library for Windows and Linux follows the macOS layout with expandable stock families, inherited map packs, file details, logs, and reports.
+- Mapbench for Linux supports the desktop calibration workspace, projects, map edits, and Binary Base.
+- Library handoff opens a binary and its inherited pack together. An optional log can be loaded as an overlay. Save edits back as a linked Draft.
 
 ## New in 1.5.0
 

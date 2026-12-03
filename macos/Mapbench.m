@@ -259,7 +259,7 @@ static NSString *const ThemeDefaultsKey = @"MapbenchTheme";
     if ([family isKindOfClass:NSString.class] && [[NSUUID alloc] initWithUUIDString:family] &&
         [returnApp isKindOfClass:NSString.class] && returnApp.isAbsolutePath) {
         NSMutableDictionary *link = [@{@"familyID":family, @"returnApp":returnApp} mutableCopy];
-        for (NSString *key in @[@"fileID",@"review",@"stockPath",@"stockSize",@"software",@"sourcePath",@"sourceName"]) {
+        for (NSString *key in @[@"fileID",@"review",@"stockPath",@"stockSize",@"software",@"sourcePath",@"sourceName",@"libraryRoot"]) {
             if ([request[key] isKindOfClass:NSString.class]) link[key] = request[key];
         }
         workspace[@"link"] = link;
@@ -386,10 +386,13 @@ static NSString *const ThemeDefaultsKey = @"MapbenchTheme";
         NSData *reportData = [report isKindOfClass:NSString.class] ? [report dataUsingEncoding:NSUTF8StringEncoding] : nil;
         if (reportData.length > 256*1024) reportData = nil;
         NSError *error = nil;
-        NSData *document = [NSJSONSerialization dataWithJSONObject:@{
+        NSMutableDictionary *details = [@{
             @"format":@"mapbench-library-revision-1", @"name":name, @"notes":notes, @"familyID":family,
             @"sourceID":([sourceID isKindOfClass:NSString.class] && [[NSUUID alloc] initWithUUIDString:sourceID] ? sourceID : @"")
-        } options:0 error:&error];
+        } mutableCopy];
+        NSString *libraryRoot = request[@"libraryRoot"];
+        if ([libraryRoot isKindOfClass:NSString.class] && libraryRoot.isAbsolutePath) details[@"libraryRoot"] = libraryRoot;
+        NSData *document = [NSJSONSerialization dataWithJSONObject:details options:0 error:&error];
         BOOL saved = bytes.length && bytes.length<=64*1024*1024 && document &&
             [files createDirectoryAtURL:folder withIntermediateDirectories:YES attributes:@{NSFilePosixPermissions:@0700} error:&error] &&
             [bytes writeToURL:binary options:NSDataWritingAtomic error:&error] &&

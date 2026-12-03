@@ -67,7 +67,7 @@ func run() error {
 	}
 	view := webview.NewWithOptions(webview.WebViewOptions{
 		DataPath: filepath.Join(config, "WebView2"), AutoFocus: true,
-		WindowOptions: webview.WindowOptions{Title: "Mapbench", Width: 1200, Height: 780, Center: true},
+		WindowOptions: webview.WindowOptions{Title: "Mapbench", Width: 1200, Height: 780, Center: true, IconId: 1},
 	})
 	if view == nil {
 		return errors.New("Mapbench could not start WebView2.")

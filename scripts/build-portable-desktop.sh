@@ -29,11 +29,12 @@ if [ ! -f "$archive" ]; then
     mv "$download" "$archive"
 fi
 (cd "$cache" && printf '%s  %s\n' "$digest" "$name" | shasum -c -a 256)
-package="$stage/MBSuite"
+package="$stage/runtime"
 mkdir -p "$package"
 unzip -q "$archive" -d "$package"
 app="$package/resources/app"
-mkdir -p "$app/desktop" "$app/cli/bin/$target" "$app/web"
+mkdir -p "$app/desktop" "$app/cli/bin/$target" "$app/web" "$app/icons"
+cp icons/*.png "$app/icons/"
 cp desktop/*.cjs "$app/desktop/"
 sed 's/"main": "main.cjs"/"main": "desktop\/main.cjs"/' desktop/package.json > "$app/package.json"
 cp -R desktop/library desktop/suite "$app/desktop/"
@@ -48,28 +49,35 @@ converter=xdfkit
 if [ "$goos" = windows ]; then converter=xdfkit.exe; fi
 (cd vendor/xdfkit && CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" "$go_bin" build -trimpath -o "$app/cli/bin/$target/$converter" ./cmd/xdfkit)
 
-if [ "$goos" = windows ]; then
-    mv "$package/electron.exe" "$package/Mapbench.exe"
-    (cd windows && CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" "$go_bin" build -trimpath -ldflags '-s -w -H windowsgui' -o "$package/ECUFileLibrary.exe" ./cmd/launcher)
-    cp "$package/ECUFileLibrary.exe" "$package/MBSuite.exe"
-else
-    cat > "$package/Mapbench" <<'LAUNCHER'
-#!/bin/sh
-exec "$(dirname "$0")/electron" "$@"
-LAUNCHER
-    cat > "$package/ECUFileLibrary" <<'LAUNCHER'
-#!/bin/sh
-exec "$(dirname "$0")/electron" --library "$@"
-LAUNCHER
-    cat > "$package/MBSuite" <<'LAUNCHER'
-#!/bin/sh
-exec "$(dirname "$0")/electron" --suite "$@"
-LAUNCHER
-    chmod 755 "$package/Mapbench" "$package/ECUFileLibrary" "$package/MBSuite"
+if [ "$goos" = linux ]; then
+    cp -R desktop/linux "$app/desktop/"
 fi
-output="$root/dist/mbsuite-$target"
+(cd "$package" && zip -q -r "$stage/runtime.zip" .)
+payload_size=$(wc -c < "$stage/runtime.zip" | tr -d '[:space:]')
+payload_sha=$(shasum -a 256 "$stage/runtime.zip" | cut -d ' ' -f 1)
+output="$root/dist/single-$target"
 mkdir -p "$output"
-bundle="$output/MBSuite-$target.zip"
-(cd "$stage" && zip -q -r "$stage/package.zip" MBSuite)
-mv "$stage/package.zip" "$bundle"
-printf '%s\n' "$bundle"
+launchers="$stage/launchers"
+mkdir -p "$launchers"
+cp desktop/launcher/*.go "$launchers/"
+
+build_launcher() {
+    kind=$1
+    title=$2
+    filename=$3
+    flags="-s -w -X main.payloadSize=$payload_size -X main.payloadSHA=$payload_sha -X main.edition=$kind"
+    if [ "$goos" = windows ]; then
+        scripts/windows-resource.sh "$goarch" "$root/icons/$kind.png" "$title" "$filename.exe" "$launchers/rsrc"
+        filename="$filename.exe"
+        flags="$flags -H windowsgui"
+    fi
+    (cd "$launchers" && GO111MODULE=off CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" "$go_bin" build \
+        -trimpath -ldflags "$flags" -o "$stage/launcher" .)
+    cat "$stage/launcher" "$stage/runtime.zip" > "$stage/$filename"
+    chmod 755 "$stage/$filename"
+    mv "$stage/$filename" "$output/$filename"
+    printf '%s\n' "$output/$filename"
+}
+build_launcher mapbench "Mapbench" Mapbench
+build_launcher library "ECU File Library" ECUFileLibrary
+build_launcher suite "MBSuite" MBSuite

@@ -60,7 +60,7 @@ async function saveRevision(link,request) {
     const file=path.join(folder,"working.bin"), details=path.join(folder,"revision.json");
     await fs.writeFile(file,decode(request.data,projectImageLimit),{mode:0o600});
     await fs.writeFile(details,JSON.stringify({name:request.name,notes:request.notes,report:request.report}),{mode:0o600});
-    return runPortable("save-revision",[link.fileID,file,details]);
+    return runPortable("save-revision",[link.fileID,file,details],link.libraryRoot);
   });
 }
 

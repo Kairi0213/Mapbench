@@ -17,6 +17,7 @@ case "${1:-}" in
         mkdir -p "$resources" "$bundle/Contents/MacOS"
         cp web/* "$resources/"
         cp macos/Info.plist "$bundle/Contents/"
+        cp icons/mapbench.icns "$resources/AppIcon.icns"
         "$clang" -isysroot "$sdk" -arch arm64 -mmacosx-version-min=12.0 -fobjc-arc \
             -framework Cocoa -framework WebKit macos/Mapbench.m -o "$bundle/Contents/MacOS/Mapbench"
         (cd vendor/xdfkit && CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 "$go_bin" build -trimpath -o "$resources/xdfkit" ./cmd/xdfkit)
@@ -34,9 +35,13 @@ case "${1:-}" in
         esac
         mkdir -p "$output/Resources" "$output/Licenses/xdfkit-license"
         cp web/* "$output/Resources/"
-        cp windows/licenses/*.txt "$output/Licenses/"
+        cp -f windows/licenses/*.txt "$output/Licenses/"
         cp vendor/xdfkit/COPYING vendor/xdfkit/COPYING.LESSER vendor/xdfkit/NOTICE.txt "$output/Licenses/xdfkit-license/"
-        (cd windows && CGO_ENABLED=0 GOOS=windows GOARCH="$arch" "$go_bin" build -trimpath -ldflags '-s -w -H windowsgui' -o "$output/Mapbench.exe" .)
+        stage=$(mktemp -d)
+        trap 'rm -rf "$stage"' EXIT
+        cp windows/*.go windows/go.mod windows/go.sum "$stage/"
+        scripts/windows-resource.sh "$arch" "$root/icons/mapbench.png" Mapbench Mapbench.exe "$stage/rsrc"
+        (cd "$stage" && CGO_ENABLED=0 GOOS=windows GOARCH="$arch" "$go_bin" build -trimpath -ldflags '-s -w -H windowsgui' -o "$output/Mapbench.exe" .)
         (cd vendor/xdfkit && CGO_ENABLED=0 GOOS=windows GOARCH="$arch" "$go_bin" build -trimpath -ldflags '-s -w' -o "$output/Resources/xdfkit.exe" ./cmd/xdfkit)
         printf '%s\n' "$output"
         ;;

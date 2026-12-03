@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="track">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -10,20 +10,66 @@
 </head>
 <body>
   <main>
-    <h1>MBSuite</h1>
-    <div class="apps">
-      <button type="button" data-app="mapbench">
-        <span class="icon" aria-hidden="true">▦</span>
-        <span class="label"><strong>Mapbench</strong><small>Open and edit calibration maps.</small></span>
-        <span aria-hidden="true">↗</span>
-      </button>
-      <button type="button" data-app="library">
-        <span class="icon" aria-hidden="true">▤</span>
-        <span class="label"><strong>ECU File Library</strong><small>Browse stock files, revisions, and logs.</small></span>
-        <span aria-hidden="true">↗</span>
-      </button>
+    <div class="topbar">
+      <div class="monogram" aria-hidden="true">MB</div>
+      <label class="theme">Theme
+        <select id="theme">
+          <option value="track">Track</option>
+          <option value="dyno">Dyno</option>
+          <option value="workshop">Workshop</option>
+        </select>
+      </label>
     </div>
-    <p id="status" role="status"></p>
+
+    <div id="launcher">
+      <div class="launcher-heading">
+        <header class="hero">
+          <h1>MB<span>Suite</span></h1>
+          <div class="tachometer" aria-hidden="true"></div>
+        </header>
+        <button type="button" class="tile settings-tile" id="open-settings">
+          <span class="tile-copy"><strong>Settings</strong></span>
+          <span class="arrow" aria-hidden="true">↗</span>
+        </button>
+      </div>
+
+      <div class="apps">
+        <button type="button" class="tile mapbench" data-app="mapbench">
+          <span class="symbol" aria-hidden="true">▦</span>
+          <span class="tile-copy">
+            <strong>Mapbench</strong>
+            <small>Inspect and edit calibration maps.</small>
+          </span>
+          <span class="arrow" aria-hidden="true">↗</span>
+        </button>
+        <button type="button" class="tile library" data-app="library">
+          <span class="symbol" aria-hidden="true">▤</span>
+          <span class="tile-copy">
+            <strong>ECU File Library</strong>
+            <small>Browse stock files, revisions, and logs.</small>
+          </span>
+          <span class="arrow" aria-hidden="true">↗</span>
+        </button>
+      </div>
+      <p id="status" role="status"></p>
+    </div>
+
+    <section id="settings" aria-labelledby="settings-title" hidden>
+      <header class="settings-header">
+        <h2 id="settings-title" tabindex="-1">Settings</h2>
+        <button type="button" class="action-button" id="settings-back">Back</button>
+      </header>
+      <div class="settings-card">
+        <h3 id="folder-label">ECU File Library folder</h3>
+        <output id="library-folder" aria-labelledby="folder-label">Loading…</output>
+        <p>Reopen ECU File Library to use the selected folder. Files stay where they are.</p>
+        <div class="settings-actions">
+          <button type="button" class="action-button primary-action" id="choose-folder">Choose Folder…</button>
+          <button type="button" class="action-button" id="reset-folder">Use Default</button>
+        </div>
+      </div>
+      <p id="settings-status" role="status"></p>
+    </section>
   </main>
 </body>
 </html>

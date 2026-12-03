@@ -6,14 +6,16 @@
 	<string>MBSuite</string>
 	<key>CFBundleIdentifier</key>
 	<string>local.mapbench.mbsuite</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
 	<key>CFBundleName</key>
 	<string>MBSuite</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.0</string>
+	<string>1.7.0</string>
 	<key>CFBundleVersion</key>
-	<string>1</string>
+	<string>45</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>13.0</string>
 	<key>NSHighResolutionCapable</key>

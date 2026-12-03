@@ -21,14 +21,16 @@
 	<string>ECUFileLibrary</string>
 	<key>CFBundleIdentifier</key>
 	<string>local.mapbench.ecu-library</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
 	<key>CFBundleName</key>
 	<string>ECU File Library</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.5</string>
+	<string>1.7.0</string>
 	<key>CFBundleVersion</key>
-	<string>6</string>
+	<string>45</string>
 	<key>ECULibraryRevisionHandoff</key>
 	<integer>1</integer>
 	<key>LSMinimumSystemVersion</key>
