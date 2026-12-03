@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src file:; style-src file:">
+  <title>MBSuite</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <main>
+    <h1>MBSuite</h1>
+    <div class="apps">
+      <button type="button" data-app="mapbench">
+        <span class="icon" aria-hidden="true">▦</span>
+        <span class="label"><strong>Mapbench</strong><small>Open and edit calibration maps.</small></span>
+        <span aria-hidden="true">↗</span>
+      </button>
+      <button type="button" data-app="library">
+        <span class="icon" aria-hidden="true">▤</span>
+        <span class="label"><strong>ECU File Library</strong><small>Browse stock files, revisions, and logs.</small></span>
+        <span aria-hidden="true">↗</span>
+      </button>
+    </div>
+    <p id="status" role="status"></p>
+  </main>
+</body>
+</html>

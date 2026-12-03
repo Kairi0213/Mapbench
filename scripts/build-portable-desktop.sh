@@ -29,14 +29,14 @@ if [ ! -f "$archive" ]; then
     mv "$download" "$archive"
 fi
 (cd "$cache" && printf '%s  %s\n' "$digest" "$name" | shasum -c -a 256)
-package="$stage/Mapbench-Desktop"
+package="$stage/MBSuite"
 mkdir -p "$package"
 unzip -q "$archive" -d "$package"
 app="$package/resources/app"
 mkdir -p "$app/desktop" "$app/cli/bin/$target" "$app/web"
 cp desktop/*.cjs "$app/desktop/"
 sed 's/"main": "main.cjs"/"main": "desktop\/main.cjs"/' desktop/package.json > "$app/package.json"
-cp -R desktop/library "$app/desktop/"
+cp -R desktop/library desktop/suite "$app/desktop/"
 cp cli/eculib.cjs cli/library-store.cjs cli/logs.cjs cli/io.cjs cli/converter.cjs "$app/cli/"
 cp web/* "$app/web/"
 cp LICENSE "$package/Mapbench-LICENSE.txt"
@@ -50,7 +50,8 @@ if [ "$goos" = windows ]; then converter=xdfkit.exe; fi
 
 if [ "$goos" = windows ]; then
     mv "$package/electron.exe" "$package/Mapbench.exe"
-    (cd windows && CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" "$go_bin" build -trimpath -ldflags '-s -w -H windowsgui' -o "$package/ECUFileLibrary.exe" ./cmd/ecu-library)
+    (cd windows && CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" "$go_bin" build -trimpath -ldflags '-s -w -H windowsgui' -o "$package/ECUFileLibrary.exe" ./cmd/launcher)
+    cp "$package/ECUFileLibrary.exe" "$package/MBSuite.exe"
 else
     cat > "$package/Mapbench" <<'LAUNCHER'
 #!/bin/sh
@@ -60,11 +61,15 @@ LAUNCHER
 #!/bin/sh
 exec "$(dirname "$0")/electron" --library "$@"
 LAUNCHER
-    chmod 755 "$package/Mapbench" "$package/ECUFileLibrary"
+    cat > "$package/MBSuite" <<'LAUNCHER'
+#!/bin/sh
+exec "$(dirname "$0")/electron" --suite "$@"
+LAUNCHER
+    chmod 755 "$package/Mapbench" "$package/ECUFileLibrary" "$package/MBSuite"
 fi
-output="$root/dist/portable-$target"
+output="$root/dist/mbsuite-$target"
 mkdir -p "$output"
-bundle="$output/Mapbench-Desktop-$target.zip"
-(cd "$stage" && zip -q -r "$stage/package.zip" Mapbench-Desktop)
+bundle="$output/MBSuite-$target.zip"
+(cd "$stage" && zip -q -r "$stage/package.zip" MBSuite)
 mv "$stage/package.zip" "$bundle"
 printf '%s\n' "$bundle"

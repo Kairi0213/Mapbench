@@ -6,6 +6,10 @@ Mapbench is a calibration map editor for macOS, Windows, iPhone, and iPad. It im
 
 Mapbench is an AI-developed repository created solely to make a quick open-source solution for working with calibration maps. You’re free to use, modify, and redistribute Mapbench’s original code under the [MIT License](LICENSE). Bundled third-party components retain their own licenses.
 
+## MBSuite
+
+This branch adds a launcher for Mapbench and ECU File Library. The suite packages also include entry points for opening either app directly. [Installation and build instructions](desktop/README.md)
+
 ## Download
 
 The [v1.6.0 GitHub release](https://github.com/Kairi0213/Mapbench/releases/tag/v1.6.0) includes Mapbench and ECU File Library for Windows and Linux on x64 and ARM64. Each ZIP includes both apps and their desktop runtime. See the [installation and build instructions](desktop/README.md).

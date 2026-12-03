@@ -9,10 +9,12 @@ const {handleMapbench,workspaceFor}=require("./mapbench-host.cjs");
 const {writeIndex}=require("../cli/io.cjs");
 
 const pages={
+  suite:path.join(__dirname,"suite","index.html"),
   library:path.join(__dirname,"library","index.html"),
   mapbench:path.join(__dirname,"..","web","index.html")
 };
 const windows=new Map();
+const suiteWindow={title:"MBSuite",width:590,height:390,minWidth:435,minHeight:350,backgroundColor:"#19191c"};
 const send=(win,...args)=>{if (!win.isDestroyed()) win.webContents.send("desktop:message",...args);};
 const item=(win,label,command)=>({label,click:()=>send(win,command)});
 const themes=["light","dark","terminal","midnight","drafting"];
@@ -28,7 +30,9 @@ async function setAppearance(win,next) {
 }
 
 function installMenu(win,kind) {
-  const template=kind==="library" ? [
+  const template=kind==="suite" ? [
+    {label:"File",submenu:[{role:"close"}]}
+  ] : kind==="library" ? [
     {label:"File",submenu:[{label:"New Mapbench Window",click:()=>openWindow("mapbench")},{type:"separator"},{role:"close"}]},
     {label:"View",submenu:[{role:"resetZoom"},{role:"zoomIn"},{role:"zoomOut"}]}
   ] : [
@@ -53,9 +57,12 @@ function installMenu(win,kind) {
 
 function openWindow(kind,link) {
   const win=new BrowserWindow({
-    title:kind==="library" ? "ECU File Library" : "Mapbench",
-    width:1240,height:820,minWidth:760,minHeight:520,show:false,
-    backgroundColor:kind==="library" ? "#f5f6fa" : "#182431",
+    ...(kind==="suite" ? suiteWindow : {
+      title:kind==="library" ? "ECU File Library" : "Mapbench",
+      width:1240,height:820,minWidth:760,minHeight:520,
+      backgroundColor:kind==="library" ? "#f5f6fa" : "#182431"
+    }),
+    show:false,
     webPreferences:{preload:path.join(__dirname,"preload.cjs"),contextIsolation:true,sandbox:true,nodeIntegration:false}
   });
   const state={win,kind,link,url:pathToFileURL(pages[kind]).href};
@@ -75,6 +82,17 @@ function openWindow(kind,link) {
   return state;
 }
 
+function openFromSuite(kind) {
+  const existing=[...windows.values()].find(state=>state.kind===kind && !state.link);
+  if (!existing) {
+    openWindow(kind);
+    return;
+  }
+  if (existing.win.isMinimized()) existing.win.restore();
+  existing.win.show();
+  existing.win.focus();
+}
+
 function register(kind,handler) {
   ipcMain.handle(kind+":request",async (event,request)=>{
     const state=windows.get(event.sender.id);
@@ -90,6 +108,12 @@ app.whenReady().then(async ()=>{
   session.defaultSession.setPermissionRequestHandler((_contents,_permission,callback)=>callback(false));
   session.defaultSession.setPermissionCheckHandler(()=>false);
   session.defaultSession.webRequest.onBeforeRequest((details,callback)=>callback({cancel:/^(https?|wss?|ftp):/i.test(details.url)}));
+  register("suite",(_state,request)=>{
+    if (request.command!=="open" || !["mapbench","library"].includes(request.app)) {
+      throw Error("Unknown MBSuite application.");
+    }
+    openFromSuite(request.app);
+  });
   register("library",(state,request)=>handleLibrary(state,request,async link=>{
     const workspace=await workspaceFor(link);
     const editor=openWindow("mapbench",link);
@@ -98,7 +122,8 @@ app.whenReady().then(async ()=>{
   register("mapbench",(state,request)=>handleMapbench(state,request,(...args)=>send(state.win,...args),()=>{
     for (const other of windows.values()) if (other.kind==="library") send(other.win,"libraryChanged");
   }));
-  const kind=process.argv.includes("--library") ? "library" : "mapbench";
+  const kind=process.argv.includes("--suite") ? "suite" :
+    process.argv.includes("--library") ? "library" : "mapbench";
   openWindow(kind);
   app.on("activate",()=>{if (!windows.size) openWindow(kind);});
 }).catch(error=>{dialog.showErrorBox("Mapbench",error.message); app.quit();});
